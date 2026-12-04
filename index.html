@@ -7,20 +7,26 @@
 <title>سبع ورقات</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:#14102a;color:#f4f1ff;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
-#app{height:100%;display:flex;flex-direction:column;max-width:560px;margin:0 auto;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-button{font:inherit;color:inherit;border:0;border-radius:14px;padding:14px 18px;font-weight:700;font-size:1.05rem;cursor:pointer;touch-action:manipulation}
-button:disabled{opacity:.4}
+html,body{margin:0;height:100%;background:radial-gradient(1200px 700px at 70% -10%,#2a1f63 0,#14102a 60%) fixed;color:#f4f1ff;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+#app{height:100%;display:flex;flex-direction:column;max-width:1280px;margin:0 auto;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+button{font:inherit;color:inherit;border:0;border-radius:14px;padding:14px 18px;font-weight:700;font-size:1.05rem;cursor:pointer;touch-action:manipulation;transition:filter .15s,transform .05s}
+button:hover:not(:disabled){filter:brightness(1.12)}
+button:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible,input:focus-visible{outline:3px solid #ffd24a;outline-offset:2px}
 .btn{background:#7c5cff;box-shadow:0 4px 0 #4d37b8}.btn:active{transform:translateY(3px);box-shadow:0 1px 0 #4d37b8}
 .btn.alt{background:#2b2550;box-shadow:0 4px 0 #1b1738}
 .btn.go{background:#22c55e;box-shadow:0 4px 0 #15803d}
 .btn.stop{background:#f59e0b;box-shadow:0 4px 0 #b45309;color:#241400}
+.btn.danger{background:#3b1d2a;box-shadow:0 4px 0 #240f19}
 input{font:inherit;width:100%;padding:14px;border-radius:12px;border:2px solid #3a3366;background:#1e1940;color:#fff;font-size:1.1rem;text-align:center;user-select:text;-webkit-user-select:text}
 input:focus{outline:none;border-color:#7c5cff}
-.center{flex:1;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:24px}
-h1{margin:0;text-align:center;font-size:2.8rem;letter-spacing:2px}
-h1 b{color:#ffd24a}
-.sub{text-align:center;opacity:.7;margin:-8px 0 8px}
+kbd{background:#2b2550;border-radius:6px;padding:1px 7px;font-family:inherit;border:1px solid #3a3366}
+
+/* شاشات البداية */
+.center{flex:1;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:24px;width:100%;max-width:470px;margin:0 auto}
+.panel{background:#1b1638cc;border:1px solid #2f2860;border-radius:22px;padding:24px;display:flex;flex-direction:column;gap:14px;backdrop-filter:blur(6px)}
+h1{margin:0;text-align:center;font-size:3rem;line-height:1.1}h1 b{color:#ffd24a}
+.sub{text-align:center;opacity:.7;margin:-4px 0 4px}
 .err{color:#ff8a8a;text-align:center;min-height:1.3em}
 .row{display:flex;gap:10px}.row>*{flex:1}
 .code{font-size:2.6rem;letter-spacing:8px;text-align:center;background:#1e1940;border-radius:16px;padding:10px;font-weight:800;direction:ltr}
@@ -28,26 +34,36 @@ h1 b{color:#ffd24a}
 .pl{background:#1e1940;border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:10px}
 .pl .nm{flex:1;font-weight:700}.pl small{opacity:.6}
 .pl .x{background:#3b1d2a;padding:6px 10px;font-size:.9rem;box-shadow:none}
+
 /* اللعب */
-.top{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#1b1638;font-size:.9rem}
-.top .sp{flex:1}.pill{background:#2b2550;border-radius:99px;padding:4px 10px;white-space:nowrap}
-.ticker{padding:6px 12px;font-size:.85rem;opacity:.85;min-height:3.6em;line-height:1.35;background:#181332;overflow:hidden}
-.ticker div:last-child{color:#ffd24a;opacity:1}.ticker div{opacity:.65}
-.table{flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:8px}
-.pt{background:#1e1940;border-radius:14px;padding:8px 10px;border:2px solid transparent;transition:border-color .2s}
+.game{flex:1;min-height:0;display:flex}
+.main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
+.side{display:none}
+.top{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#1b1638;font-size:.9rem;flex-wrap:wrap}
+.top .sp{flex:1}
+.pill{background:#2b2550;border-radius:99px;padding:4px 10px;white-space:nowrap}
+.vbtn{padding:5px 11px;font-size:.95rem;border-radius:99px;background:#2b2550;box-shadow:none}
+.vbtn.on{background:#166534}.vbtn.muted{background:#7f1d1d}
+.ticker{padding:6px 12px;font-size:.85rem;min-height:3.6em;line-height:1.35;background:#181332;overflow:hidden}
+.ticker div{opacity:.6}.ticker div:last-child{color:#ffd24a;opacity:1}
+.table{flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:8px;align-content:start}
+.pt{background:#1e1940;border-radius:14px;padding:8px 10px;border:2px solid transparent;transition:border-color .2s,box-shadow .2s;position:relative}
 .pt.turn{border-color:#ffd24a;box-shadow:0 0 14px #ffd24a55}
 .pt.me{background:#2a2160}
-.pt .hd{display:flex;align-items:center;gap:8px;font-size:.95rem;margin-bottom:6px}
+.pt.speaking{border-color:#34d399;box-shadow:0 0 14px #34d39988}
+.pt.hit{animation:hit .5s 3;border-color:#ff5d5d}
+@keyframes hit{0%,100%{transform:none}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.pt .hd{display:flex;align-items:center;gap:8px;font-size:.95rem;margin-bottom:4px}
 .pt .hd .nm{font-weight:800;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tag{font-size:.75rem;border-radius:8px;padding:2px 8px;background:#2b2550}
+.tag{font-size:.75rem;border-radius:8px;padding:2px 8px;background:#2b2550;white-space:nowrap}
 .tag.busted{background:#7f1d1d}.tag.stayed{background:#14532d}.tag.frozen{background:#164e63}
 .score{font-weight:800;color:#ffd24a}
+.prog{height:4px;background:#2b2550;border-radius:4px;margin-bottom:6px;overflow:hidden}.prog i{display:block;height:100%;background:linear-gradient(90deg,#7c5cff,#ffd24a);transition:width .5s}
 .hand{display:flex;flex-wrap:wrap;gap:5px;min-height:34px;align-items:center}
 .hand .empty{opacity:.35;font-size:.85rem}
-.card{direction:ltr;width:34px;height:46px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:1.15rem;color:#fff;
- background:hsl(var(--h,0) 65% 42%);border:2px solid hsl(var(--h,0) 80% 70%);text-shadow:0 1px 2px #0006}
+.card{direction:ltr;width:34px;height:46px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:1.15rem;color:#fff;background:hsl(var(--h,0) 65% 42%);border:2px solid hsl(var(--h,0) 80% 70%);text-shadow:0 1px 2px #0006}
 .me .card{width:46px;height:62px;font-size:1.6rem;border-radius:9px}
-.card.m{background:#b45309;border-color:#fbbf24;--h:40}
+.card.m{background:#b45309;border-color:#fbbf24}
 .card.a{background:#6d28d9;border-color:#c4b5fd;font-size:1rem}
 .card.dim{opacity:.35;filter:grayscale(.7)}
 .pop{animation:pop .35s cubic-bezier(.2,1.6,.4,1)}
@@ -55,94 +71,249 @@ h1 b{color:#ffd24a}
 .bar{padding:10px 12px 12px;background:#1b1638;display:flex;flex-direction:column;gap:8px}
 .bar .info{display:flex;justify-content:space-between;font-size:.9rem;opacity:.85}
 .bar .row button{padding:18px 10px;font-size:1.25rem}
-.wait{text-align:center;padding:14px;opacity:.8}
+.wait{text-align:center;padding:14px;opacity:.85}
 .modal{position:fixed;inset:0;background:#000b;display:flex;align-items:flex-end;justify-content:center;z-index:9}
-.sheet{background:#231c4d;width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;max-height:85%;overflow-y:auto;animation:up .25s ease-out}
+.sheet{background:#231c4d;width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;max-height:88%;overflow-y:auto;animation:up .25s ease-out}
 @keyframes up{from{transform:translateY(60px);opacity:0}to{transform:none;opacity:1}}
 .sheet h2{margin:0;text-align:center}
 table{width:100%;border-collapse:collapse}td,th{padding:7px 4px;text-align:center}th{opacity:.6;font-weight:600;font-size:.85rem}
-tr.w td{color:#ffd24a;font-weight:800}
-td:first-child{text-align:right}
-.toast{position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#ef4444;padding:8px 16px;border-radius:99px;z-index:20}
+tr.w td{color:#ffd24a;font-weight:800}td:first-child,th:first-child{text-align:right}
+#banner{position:fixed;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translate(-50%,-140%);z-index:30;max-width:92vw;padding:12px 20px;border-radius:16px;font-weight:800;font-size:1.05rem;text-align:center;background:#3b2f86;box-shadow:0 8px 30px #000a;transition:transform .35s cubic-bezier(.2,1.4,.4,1);pointer-events:none}
+#banner.show{transform:translate(-50%,0)}
+#banner.bad{background:#b91c1c}#banner.good{background:#15803d}
+.toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:#ef4444;padding:8px 16px;border-radius:99px;z-index:40}
+
+@media (max-width:520px){.top{gap:5px;padding:6px 8px;font-size:.8rem;flex-wrap:nowrap}.pill{padding:3px 8px}.vbtn{padding:4px 9px;font-size:.82rem}}
+/* حاسوب / شاشات عريضة */
+@media (min-width:900px){
+  .game{gap:16px;padding:16px}
+  .main{background:#181332;border-radius:22px;overflow:hidden;border:1px solid #2f2860}
+  .side{display:flex;flex-direction:column;gap:12px;width:320px;min-height:0}
+  .sbox{background:#181332;border:1px solid #2f2860;border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:8px;min-height:0}
+  .sbox h3{margin:0;font-size:.95rem;opacity:.75;font-weight:700}
+  .sbox.grow{flex:1}
+  .logfull{overflow-y:auto;font-size:.88rem;line-height:1.5;display:flex;flex-direction:column;gap:3px}
+  .logfull div{opacity:.7}.logfull div:last-child{opacity:1;color:#ffd24a}
+  .rank{display:flex;justify-content:space-between;font-size:.9rem}
+  .ticker{display:none}
+  .table{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));padding:16px;gap:12px}
+  .card{width:40px;height:54px;font-size:1.3rem}
+  .me .card{width:56px;height:76px;font-size:1.9rem}
+  .bar{padding:14px 18px 18px;border-top:1px solid #2f2860}
+  .bar .row{max-width:560px;width:100%;margin:0 auto}
+  .modal{align-items:center}.sheet{border-radius:24px;max-width:500px;padding:26px}
+  h1{font-size:3.6rem}
+}
 </style>
 </head>
 <body>
 <div id="app"></div>
+<div id="banner"></div>
+<div id="audios"></div>
 <script>
 const $app = document.getElementById('app');
 const ACTION_AR = { freeze: 'تجميد 🧊', flip3: 'اسحب ثلاثاً 🃏', sc: 'فرصة ثانية 🛡️' };
 const STATUS_AR = { busted: '💥 خسر', stayed: '✋ توقف', frozen: '🧊 مجمّد' };
 let ws, S = null, token = localStorage.f7token || '', errMsg = '', prevCount = {}, lastRound = 0;
+let lastEv = null, fx = null;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pname = id => { const p = S && S.players.find(x => x.id === id); return p ? p.name : '؟'; };
 
 /* ---------- الاتصال ---------- */
 function connect() {
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-  ws.onopen = () => { if (token) send({ t: 'rejoin', token }); };
+  ws.onopen = () => { errMsg = ''; if (token) send({ t: 'rejoin', token }); else if (!S) render(); };
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.t === 'joined') { token = m.token; localStorage.f7token = token; history.replaceState(null, '', '?room=' + m.code); }
-    else if (m.t === 'state') { S = m.s; errMsg = ''; render(); }
-    else if (m.t === 'gone') { S = null; token = ''; localStorage.removeItem('f7token'); history.replaceState(null, '', location.pathname); render(); }
+    else if (m.t === 'state') { onState(m.s); }
+    else if (m.t === 'rtc') { onRtc(m); }
+    else if (m.t === 'gone') { S = null; lastEv = null; voiceLeave(true); token = ''; localStorage.removeItem('f7token'); history.replaceState(null, '', location.pathname); render(); }
     else if (m.t === 'err') { errMsg = m.m; render(); }
   };
   ws.onclose = () => setTimeout(connect, 1500);
 }
-const send = o => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
+const send = o => { if (ws && ws.readyState === 1) return ws.send(JSON.stringify(o)); errMsg = 'جارٍ الاتصال بالخادم… انتظر قليلاً ثم أعد المحاولة'; render(); };
 const myName = () => (document.getElementById('name')?.value || localStorage.f7name || '').trim();
 
-/* ---------- عرض ---------- */
+function onState(s) {
+  const first = !S;
+  S = s; errMsg = '';
+  const evs = s.events || [];
+  if (lastEv === null) lastEv = evs.length ? evs[evs.length - 1].id : 0;   // لا نعيد عرض أحداث قديمة
+  else for (const ev of evs) if (ev.id > lastEv) { lastEv = ev.id; queueBanner(ev); }
+  render();
+  voiceSync();
+}
+
+/* ---------- إشعارات الأكشن ---------- */
+const bq = []; let bbusy = false;
+function queueBanner(ev) { bq.push(ev); if (!bbusy) nextBanner(); }
+function nextBanner() {
+  const ev = bq.shift(); if (!ev) { bbusy = false; return; }
+  bbusy = true;
+  const me = S.you, A = pname(ev.actor), T = ev.target ? pname(ev.target) : '';
+  const toMe = ev.target === me && ev.actor !== me, self = ev.target === me && ev.actor === me;
+  let txt = '', cls = '';
+  switch (ev.k) {
+    case 'freeze': txt = self ? '🧊 جمّدت نفسك وحفظت نقاطك' : toMe ? `🧊 ${A} جمّدك! خرجت من الجولة` : ev.actor === me ? `🧊 جمّدت ${T}` : `🧊 ${A} جمّد ${T}`; cls = toMe ? 'bad' : ''; break;
+    case 'flip3': txt = self ? '🃏 ستسحب 3 بطاقات' : toMe ? `🃏 ${A} اختارك لسحب 3 بطاقات!` : ev.actor === me ? `🃏 ${T} سيسحب 3 بطاقات` : `🃏 ${A} اختار ${T} لسحب 3 بطاقات`; cls = toMe ? 'bad' : ''; break;
+    case 'scgive': txt = ev.target === me ? `🛡️ ${A} أعطاك «فرصة ثانية»` : `🛡️ ${A} أعطى «فرصة ثانية» إلى ${T}`; cls = ev.target === me ? 'good' : ''; break;
+    case 'scsave': txt = ev.actor === me ? '🛡️ «فرصة ثانية» أنقذتك!' : `🛡️ «فرصة ثانية» أنقذت ${A}`; cls = ev.actor === me ? 'good' : ''; break;
+    case 'bust': txt = ev.actor === me ? '💥 خسرت الجولة' : `💥 ${A} خسر الجولة`; cls = ev.actor === me ? 'bad' : ''; break;
+    case 'flip7': txt = ev.actor === me ? '🎉 حققت 7 بطاقات! (+15)' : `🎉 ${A} حقق 7 بطاقات!`; cls = ev.actor === me ? 'good' : ''; break;
+  }
+  const b = document.getElementById('banner');
+  b.textContent = txt; b.className = 'show ' + cls;
+  if (ev.target) { fx = { target: ev.target, until: Date.now() + 1800 }; applyFx(); }
+  if (toMe) navigator.vibrate?.([120, 60, 120]);
+  setTimeout(() => { b.className = ''; setTimeout(nextBanner, 250); }, bq.length ? 1500 : 2400);
+}
+function applyFx() {
+  if (!fx || Date.now() > fx.until) return;
+  const el = document.querySelector(`.pt[data-pid="${fx.target}"]`);
+  if (el) el.classList.add('hit');
+}
+
+/* ---------- المحادثة الصوتية (WebRTC) ---------- */
+const V = { on: false, muted: false, stream: null, pcs: {}, ctx: null, an: {} };
+const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] };
+function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 3000); }
+async function voiceJoin() {
+  if (!navigator.mediaDevices?.getUserMedia) return toast('المتصفح لا يدعم الصوت (يلزم اتصال HTTPS)');
+  try { V.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+  catch { return toast('تعذّر الوصول إلى الميكروفون — اسمح به من إعدادات المتصفح'); }
+  V.ctx = V.ctx || new (window.AudioContext || window.webkitAudioContext)();
+  V.ctx.resume?.();
+  V.on = true; V.muted = false;
+  send({ t: 'voice', on: true, muted: false });
+  watch(V.stream, S.you);
+  voiceSync(); render();
+}
+function voiceLeave(silent) {
+  if (!V.on) return;
+  V.on = false; V.stream?.getTracks().forEach(t => t.stop()); V.stream = null;
+  for (const id in V.pcs) closePC(id);
+  V.an = {};
+  if (!silent) { send({ t: 'voice', on: false }); render(); }
+}
+function voiceMute() {
+  V.muted = !V.muted; V.stream?.getAudioTracks().forEach(t => t.enabled = !V.muted);
+  send({ t: 'voice', on: true, muted: V.muted }); render();
+}
+function voiceSync() {
+  if (!V.on || !S) return;
+  for (const p of S.players) if (p.id !== S.you && p.voice && !V.pcs[p.id]) makePC(p.id, S.you < p.id);
+  for (const id in V.pcs) if (!S.players.some(p => p.id === id && p.voice)) closePC(id);
+}
+function makePC(id, initiator) {
+  const pc = new RTCPeerConnection(ICE); V.pcs[id] = pc; pc._q = [];
+  V.stream.getTracks().forEach(t => pc.addTrack(t, V.stream));
+  pc.onicecandidate = e => e.candidate && send({ t: 'rtc', to: id, data: { c: e.candidate } });
+  pc.ontrack = e => {
+    let a = document.getElementById('a_' + id);
+    if (!a) { a = document.createElement('audio'); a.id = 'a_' + id; a.autoplay = true; a.playsInline = true; document.getElementById('audios').appendChild(a); }
+    a.srcObject = e.streams[0]; a.play().catch(() => {});
+    watch(e.streams[0], id);
+  };
+  pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed' || pc.connectionState === 'closed') { if (V.pcs[id] === pc) closePC(id); } };
+  if (initiator) pc.onnegotiationneeded = async () => {
+    try { await pc.setLocalDescription(await pc.createOffer()); send({ t: 'rtc', to: id, data: { d: pc.localDescription } }); } catch {}
+  };
+  return pc;
+}
+function closePC(id) {
+  const pc = V.pcs[id]; delete V.pcs[id]; delete V.an[id];
+  try { pc?.close(); } catch {}
+  document.getElementById('a_' + id)?.remove();
+}
+async function onRtc(m) {
+  if (!V.on) return;
+  const pc = V.pcs[m.from] || makePC(m.from, false), d = m.data;
+  try {
+    if (d.d) {
+      await pc.setRemoteDescription(d.d);
+      for (const c of pc._q.splice(0)) await pc.addIceCandidate(c).catch(() => {});
+      if (d.d.type === 'offer') { await pc.setLocalDescription(await pc.createAnswer()); send({ t: 'rtc', to: m.from, data: { d: pc.localDescription } }); }
+    } else if (d.c) {
+      if (pc.remoteDescription) await pc.addIceCandidate(d.c).catch(() => {}); else pc._q.push(d.c);
+    }
+  } catch {}
+}
+function watch(stream, id) {
+  try { const an = V.ctx.createAnalyser(); an.fftSize = 256; V.ctx.createMediaStreamSource(stream).connect(an); V.an[id] = an; } catch {}
+}
+const buf = new Uint8Array(128);
+setInterval(() => {
+  if (!V.on) return;
+  for (const id in V.an) {
+    V.an[id].getByteTimeDomainData(buf);
+    let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v - 128));
+    const talking = m > 14 && !(id === S?.you && V.muted);
+    document.querySelector(`.pt[data-pid="${id}"]`)?.classList.toggle('speaking', talking);
+  }
+}, 150);
+function voiceUI() {
+  return V.on
+    ? `<button class="vbtn ${V.muted ? 'muted' : 'on'}" data-v="mute" title="كتم / تشغيل الميكروفون">${V.muted ? '🔇 مكتوم' : '🎙️ مفتوح'}</button><button class="vbtn" data-v="leave" title="مغادرة الصوت">⏏</button>`
+    : `<button class="vbtn" data-v="join" title="انضم إلى المحادثة الصوتية">🎙️ انضم للصوت</button>`;
+}
+function bindVoice() {
+  document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => ({ join: voiceJoin, mute: voiceMute, leave: () => voiceLeave() })[b.dataset.v]());
+}
+
+/* ---------- العرض ---------- */
 function render() {
-  if (!S) return home();
-  if (S.phase === 'lobby') return lobby();
-  game();
+  if (!S) home(); else if (S.phase === 'lobby') lobby(); else game();
+  bindVoice(); applyFx();
 }
 
 function home() {
   const code = new URLSearchParams(location.search).get('room') || '';
-  $app.innerHTML = `<div class="center">
-    <h1>سبع <b>ورقات</b></h1><div class="sub">لعبة ورق جماعية أونلاين</div>
+  $app.innerHTML = `<div class="center"><div class="panel">
+    <h1>سبع <b>ورقات</b></h1><div class="sub">لعبة ورق جماعية أونلاين مع محادثة صوتية</div>
     <input id="name" maxlength="14" placeholder="اسمك" value="${esc(localStorage.f7name || '')}">
     <button class="btn go" id="create">إنشاء غرفة</button>
-    <div class="sub" style="margin:4px 0">— أو انضم إلى غرفة —</div>
+    <div class="sub" style="margin:2px 0">— أو انضم إلى غرفة —</div>
     <input id="code" maxlength="4" placeholder="رمز الغرفة" value="${esc(code)}" style="letter-spacing:6px;text-transform:uppercase;direction:ltr">
     <button class="btn" id="join">انضمام</button>
-    <div class="err">${esc(errMsg)}</div></div>`;
+    <div class="err">${esc(errMsg)}</div></div></div>`;
   const nm = () => { const n = myName(); localStorage.f7name = n; return n; };
   document.getElementById('create').onclick = () => send({ t: 'create', name: nm() });
   document.getElementById('join').onclick = () => send({ t: 'join', name: nm(), code: document.getElementById('code').value });
+  $app.querySelectorAll('input').forEach(i => i.onkeydown = e => { if (e.key === 'Enter') document.getElementById(code || document.getElementById('code').value ? 'join' : 'create').click(); });
 }
 
 function lobby() {
   const me = S.you === S.hostId;
-  $app.innerHTML = `<div class="center">
+  $app.innerHTML = `<div class="center"><div class="panel">
     <div class="sub">رمز الغرفة — شاركه مع أصدقائك</div>
     <div class="code">${S.code}</div>
-    <button class="btn alt" id="share">📤 مشاركة الرابط</button>
+    <div class="row"><button class="btn alt" id="share">📤 مشاركة الرابط</button><span style="display:flex;gap:6px;align-items:center;justify-content:center">${voiceUI()}</span></div>
     <div class="plist">${S.players.map(p => `<div class="pl"><span class="nm">${esc(p.name)}${p.id === S.you ? ' (أنت)' : ''}</span>
-      <small>${p.bot ? '🤖 آلي' : p.id === S.hostId ? '👑 المضيف' : p.connected ? '' : 'غير متصل'}</small>
+      <small>${p.voice ? (p.muted ? '🔇 ' : '🎙️ ') : ''}${p.bot ? '🤖 آلي' : p.id === S.hostId ? '👑 المضيف' : p.connected ? '' : 'غير متصل'}</small>
       ${me && p.id !== S.you ? `<button class="x" data-k="${p.id}">✕</button>` : ''}</div>`).join('')}</div>
     ${me ? `<div class="row"><button class="btn alt" id="bot" ${S.players.length >= 8 ? 'disabled' : ''}>+ لاعب آلي</button>
       <button class="btn go" id="start" ${S.players.length < 2 ? 'disabled' : ''}>ابدأ اللعبة</button></div>`
       : `<div class="wait">بانتظار المضيف ليبدأ اللعبة…</div>`}
-    <button class="btn alt" id="leave" style="background:#3b1d2a;box-shadow:0 4px 0 #240f19">خروج</button>
-    <div class="sub">الفائز: أول من يصل إلى ${S.target} نقطة</div></div>`;
+    <button class="btn danger" id="leave">خروج</button>
+    <div class="sub">الفائز: أول من يصل إلى ${S.target} نقطة</div></div></div>`;
   document.getElementById('share').onclick = () => {
     const url = location.origin + '/?room=' + S.code;
-    if (navigator.share) navigator.share({ title: "سبع ورقات", text: 'انضم إلى لعبتي!', url }).catch(() => {});
-    else navigator.clipboard?.writeText(url);
+    if (navigator.share) navigator.share({ title: 'سبع ورقات', text: 'انضم إلى لعبتي!', url }).catch(() => {});
+    else { navigator.clipboard?.writeText(url); toast('تم نسخ الرابط'); }
   };
   document.querySelectorAll('[data-k]').forEach(b => b.onclick = () => send({ t: 'kick', id: b.dataset.k }));
   document.getElementById('bot')?.addEventListener('click', () => send({ t: 'bot' }));
   document.getElementById('start')?.addEventListener('click', () => send({ t: 'start' }));
-  document.getElementById('leave').onclick = () => send({ t: 'leave' });
+  document.getElementById('leave').onclick = () => { voiceLeave(); send({ t: 'leave' }); };
 }
 
-function cardsHTML(p, big) {
+function cardsHTML(p) {
   const list = [];
   for (const v of p.nums) list.push(`<div class="card n #" style="--h:${v * 27}">${v}</div>`);
   for (const v of p.mods) list.push(`<div class="card m #">${v === 'x2' ? '×2' : '+' + v}</div>`);
-  if (p.sc) list.push(`<div class="card a #">🛡️</div>`);
+  if (p.sc) list.push(`<div class="card a #" title="فرصة ثانية">🛡️</div>`);
   const prev = prevCount[p.id] ?? list.length;
   const dim = p.status === 'busted' ? ' dim' : '';
   prevCount[p.id] = list.length;
@@ -153,9 +324,12 @@ function cardsHTML(p, big) {
 function playerHTML(p) {
   const turn = S.phase === 'playing' && S.turn === p.id;
   const tag = STATUS_AR[p.status] ? `<span class="tag ${p.status}">${STATUS_AR[p.status]}</span>` : '';
-  return `<div class="pt ${p.id === S.you ? 'me' : ''} ${turn ? 'turn' : ''}">
-    <div class="hd"><span class="nm">${turn ? '▶ ' : ''}${esc(p.name)}${p.id === S.you ? ' (أنت)' : ''}${p.bot ? ' 🤖' : !p.connected ? ' 📴' : ''}</span>
-    ${tag}<span class="score">${p.score}</span><span class="tag">∑ ${p.total}</span></div>${cardsHTML(p)}</div>`;
+  const vc = p.voice ? (p.muted ? ' 🔇' : ' 🎙️') : '';
+  const pct = Math.min(100, Math.round(p.total / S.target * 100));
+  return `<div class="pt ${p.id === S.you ? 'me' : ''} ${turn ? 'turn' : ''}" data-pid="${p.id}">
+    <div class="hd"><span class="nm">${turn ? '▶ ' : ''}${esc(p.name)}${p.id === S.you ? ' (أنت)' : ''}${p.bot ? ' 🤖' : !p.connected ? ' 📴' : ''}${vc}</span>
+    ${tag}<span class="score" title="نقاط هذه الجولة">${p.score}</span><span class="tag" title="المجموع">∑ ${p.total}</span></div>
+    <div class="prog"><i style="width:${pct}%"></i></div>${cardsHTML(p)}</div>`;
 }
 
 function game() {
@@ -167,24 +341,32 @@ function game() {
   if (S.round !== lastRound) { prevCount = {}; lastRound = S.round; }
 
   let bar;
-  if (myTurn) bar = `<div class="row"><button class="btn go" id="hit">سحب بطاقة</button><button class="btn stop" id="stay">توقف (${me.score})</button></div>`;
-  else if (S.phase === 'playing') bar = `<div class="wait">${S.pending ? `${esc(actor.name)} يختار هدف «${ACTION_AR[S.pending.card]}»…` : `دور ${esc(actor.name)}…`}</div>`;
+  if (myTurn) bar = `<div class="row"><button class="btn go" id="hit">سحب بطاقة <small>(H)</small></button><button class="btn stop" id="stay">توقف ${me.score} <small>(S)</small></button></div>`;
+  else if (S.phase === 'playing' && actor) bar = `<div class="wait">${S.pending ? `${esc(actor.name)} يختار هدف «${ACTION_AR[S.pending.card]}»…` : `دور ${esc(actor.name)}…`}</div>`;
   else bar = `<div class="wait">—</div>`;
 
-  $app.innerHTML = `
-    <div class="top"><span class="pill">الجولة ${S.round}</span><span class="pill">🂠 ${S.deckCount}</span>
-      <span class="sp"></span><span class="pill" id="cd"></span><span class="pill">الهدف ${S.target}</span></div>
+  const ranks = S.players.slice().sort((a, b) => b.total - a.total).map(p => `<div class="rank"><span>${esc(p.name)}</span><b>${p.total}</b></div>`).join('');
+  const logs = S.log.map(l => `<div>${esc(l)}</div>`).join('');
+
+  $app.innerHTML = `<div class="game"><div class="main">
+    <div class="top"><span class="pill">الجولة ${S.round}</span><span class="pill" title="البطاقات المتبقية">🂠 ${S.deckCount}</span>
+      <span class="sp"></span>${voiceUI()}<span class="pill" id="cd"></span><span class="pill">الهدف ${S.target}</span></div>
     <div class="ticker">${S.log.slice(-3).map(l => `<div>${esc(l)}</div>`).join('')}</div>
     <div class="table">${others.map(playerHTML).join('')}</div>
     <div class="bar"><div class="info"><span>مجموعك: <b>${me.total}</b></span><span>هذه الجولة: <b class="score">${me.score}</b></span></div>
-      ${playerHTML(me)}${bar}</div>`;
+      ${playerHTML(me)}${bar}</div></div>
+    <aside class="side">
+      <div class="sbox"><h3>الترتيب</h3>${ranks}</div>
+      <div class="sbox grow"><h3>سجل اللعب</h3><div class="logfull" id="logfull">${logs}</div></div>
+      <div class="sbox"><h3>اختصارات</h3><div style="font-size:.88rem;line-height:1.9"><kbd>H</kbd> أو <kbd>Space</kbd> سحب · <kbd>S</kbd> توقف<br><kbd>1</kbd>…<kbd>9</kbd> اختيار هدف البطاقة</div></div>
+    </aside></div>`;
+  const lf = document.getElementById('logfull'); if (lf) lf.scrollTop = lf.scrollHeight;
   document.getElementById('hit')?.addEventListener('click', () => send({ t: 'hit' }));
   document.getElementById('stay')?.addEventListener('click', () => send({ t: 'stay' }));
-  if (myTurn && S.players.find(p => p.id === S.you).status === 'busted') navigator.vibrate?.(200);
 
-  if (needTarget) modal(`<h2>${ACTION_AR[S.pending.card]}</h2><div class="sub" style="margin:0">اختر اللاعب</div>
-    ${S.pending.targets.map(id => { const p = S.players.find(x => x.id === id);
-      return `<button class="btn ${id === S.you ? 'alt' : ''}" data-t="${id}">${esc(p.name)}${id === S.you ? ' (أنت)' : ''} — ${p.score}</button>`; }).join('')}`,
+  if (needTarget) modal(`<h2>${ACTION_AR[S.pending.card]}</h2><div class="sub" style="margin:0">اختر اللاعب (أو اضغط رقمه)</div>
+    ${S.pending.targets.map((id, i) => { const p = S.players.find(x => x.id === id);
+      return `<button class="btn ${id === S.you ? 'alt' : ''}" data-t="${id}">${i + 1}. ${esc(p.name)}${id === S.you ? ' (أنت)' : ''} — ${p.score} نقطة</button>`; }).join('')}`,
     el => el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => send({ t: 'target', id: b.dataset.t })));
 
   if (S.phase === 'roundEnd' || S.phase === 'gameEnd') endModal();
@@ -197,13 +379,14 @@ function modal(html, bind) {
 }
 
 function endModal() {
-  const lr = S.lastRound; const by = id => S.players.find(p => p.id === id);
+  const lr = S.lastRound; if (!lr) return;
+  const by = id => S.players.find(p => p.id === id);
   const rows = S.players.slice().sort((a, b) => b.total - a.total).map(p => {
     const s = lr.scores.find(x => x.id === p.id);
     return `<tr class="${S.winner === p.id ? 'w' : ''}"><td>${S.winner === p.id ? '🏆 ' : ''}${esc(p.name)}</td>
       <td>${s.busted ? '💥 0' : (s.flip7 ? '🎉 ' : '') + '+' + s.score}</td><td><b>${p.total}</b></td></tr>`;
   }).join('');
-  const why = lr.reason === 'flip7' ? `🎉 ${esc(by(lr.flipper).name)} حقق Flip 7 (+15)!` : lr.reason === 'nodeck' ? 'نفدت البطاقات' : 'انتهت الجولة';
+  const why = lr.reason === 'flip7' ? `🎉 ${esc(by(lr.flipper).name)} حقق 7 بطاقات (+15)!` : lr.reason === 'nodeck' ? 'نفدت البطاقات' : 'انتهت الجولة';
   const head = S.phase === 'gameEnd' ? `<h2>🏆 الفائز: ${esc(by(S.winner).name)}</h2>` : `<h2>نهاية الجولة ${S.round}</h2>`;
   const btn = S.phase === 'gameEnd'
     ? (S.you === S.hostId ? `<button class="btn go" id="again">لعبة جديدة</button>` : `<div class="wait">بانتظار المضيف…</div>`)
@@ -222,6 +405,19 @@ function tick() {
   if (left !== null) el.textContent = '⏱ ' + left;
 }
 setInterval(tick, 500);
+
+/* اختصارات لوحة المفاتيح */
+addEventListener('keydown', e => {
+  if (!S || S.phase === 'lobby' || /INPUT|TEXTAREA/.test(document.activeElement?.tagName) || e.ctrlKey || e.metaKey) return;
+  const k = e.key.toLowerCase();
+  if (S.phase === 'roundEnd' && (k === 'enter' || k === ' ')) { e.preventDefault(); return send({ t: 'next' }); }
+  if (S.phase !== 'playing') return;
+  if (S.pending && S.pending.actor === S.you && /^[1-9]$/.test(k)) { const id = S.pending.targets[+k - 1]; if (id) send({ t: 'target', id }); return; }
+  if (S.turn === S.you && !S.pending) {
+    if (k === 'h' || k === ' ' || k === 'ح') { e.preventDefault(); send({ t: 'hit' }); }
+    else if (k === 's' || k === 'س') send({ t: 'stay' });
+  }
+});
 
 render(); connect();
 </script>
