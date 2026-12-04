@@ -1,0 +1,378 @@
+// سبع ورقات — خادم اللعب الجماعي (Node.js + WebSocket)
+// الخادم هو المرجع: يسحب البطاقات ويحسب النقاط، والعملاء يرسلون الأوامر فقط.
+import http from 'http';
+import fs from 'fs';
+import path from 'path';
+import crypto from 'crypto';
+import { fileURLToPath } from 'url';
+import { WebSocketServer } from 'ws';
+
+const PORT = process.env.PORT || 3000;
+const TARGET = 200;           // نقاط الفوز
+const MAX_PLAYERS = 8;
+const HUMAN_TURN_MS = 45000;  // مهلة الدور للاعب البشري قبل اللعب التلقائي
+const BOT_DELAY_MS = 1000;
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+const rooms = new Map();   // code -> room
+const sessions = new Map(); // token -> { room, pid }
+
+/* ---------- أدوات ---------- */
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const uid = () => crypto.randomBytes(6).toString('hex');
+const ACTION_AR = { freeze: 'تجميد', flip3: 'اسحب ثلاثاً', sc: 'فرصة ثانية' };
+
+function buildDeck() {
+  const d = [{ k: 'n', v: 0 }];
+  for (let v = 1; v <= 12; v++) for (let i = 0; i < v; i++) d.push({ k: 'n', v });
+  for (const m of [2, 4, 6, 8, 10, 'x2']) d.push({ k: 'm', v: m });
+  for (const a of ['freeze', 'flip3', 'sc']) for (let i = 0; i < 3; i++) d.push({ k: 'a', v: a });
+  return shuffle(d); // 94 بطاقة
+}
+const cardName = c => c.k === 'n' ? String(c.v) : c.k === 'm' ? (c.v === 'x2' ? '×2' : '+' + c.v) : ACTION_AR[c.v];
+
+function genCode() {
+  const L = 'ABCDEFGHJKMNPQRSTUVWXYZ';
+  for (;;) { let c = ''; for (let i = 0; i < 4; i++) c += L[crypto.randomInt(L.length)]; if (!rooms.has(c)) return c; }
+}
+
+function roundScore(p) {
+  if (p.status === 'busted') return 0;
+  let s = p.nums.reduce((a, b) => a + b, 0);
+  if (p.mods.includes('x2')) s *= 2;
+  for (const m of p.mods) if (typeof m === 'number') s += m;
+  if (p.nums.length >= 7) s += 15;
+  return s;
+}
+
+/* ---------- الغرف ---------- */
+function makeRoom() {
+  const room = {
+    code: genCode(), players: [], phase: 'lobby', stage: 'deal', deck: [], discard: [],
+    turn: 0, dealer: -1, round: 0, pending: null, queue: [], over: null, flipper: null,
+    log: [], timer: null, deadline: null, lastRound: null, winner: null, cleanup: null,
+  };
+  rooms.set(room.code, room);
+  return room;
+}
+const byId = (room, id) => room.players.find(p => p.id === id);
+const humans = room => room.players.filter(p => !p.bot);
+const hostOf = room => humans(room).find(p => p.connected) || humans(room)[0];
+const isAuto = p => p.bot || !p.connected;
+const log = (room, m) => { room.log.push(m); if (room.log.length > 30) room.log.shift(); };
+
+function addPlayer(room, name, bot = false) {
+  const p = { id: uid(), token: uid() + uid(), name, bot, ws: null, connected: !bot, total: 0, nums: [], mods: [], sc: false, status: 'out' };
+  room.players.push(p);
+  if (!bot) sessions.set(p.token, { room, pid: p.id });
+  return p;
+}
+
+function publicState(room, me) {
+  const actor = room.phase === 'playing' ? (room.pending ? byId(room, room.pending.actor) : room.players[room.turn]) : null;
+  return {
+    code: room.code, phase: room.phase, round: room.round, target: TARGET,
+    you: me.id, hostId: hostOf(room)?.id, turn: actor?.id || null,
+    deckCount: room.deck.length, discardCount: room.discard.length,
+    pending: room.pending, deadline: room.deadline, winner: room.winner,
+    players: room.players.map(p => ({
+      id: p.id, name: p.name, bot: p.bot, connected: p.connected, total: p.total,
+      nums: p.nums, mods: p.mods, sc: p.sc, status: p.status, score: roundScore(p),
+    })),
+    log: room.log.slice(-6), lastRound: room.lastRound,
+  };
+}
+function broadcast(room) {
+  for (const p of room.players) if (!p.bot && p.ws && p.ws.readyState === 1) p.ws.send(JSON.stringify({ t: 'state', s: publicState(room, p) }));
+}
+
+/* ---------- منطق اللعبة ---------- */
+function draw(room) {
+  if (!room.deck.length && room.discard.length) { room.deck = shuffle(room.discard); room.discard = []; log(room, '🔀 أُعيد خلط المكدس'); }
+  return room.deck.pop() || null;
+}
+
+function discardHand(room, p) {
+  for (const v of p.nums) room.discard.push({ k: 'n', v });
+  for (const v of p.mods) room.discard.push({ k: 'm', v });
+  if (p.sc) room.discard.push({ k: 'a', v: 'sc' });
+  p.nums = []; p.mods = []; p.sc = false;
+}
+
+function applyCard(room, p, c) {
+  if (c.k === 'n') {
+    if (p.nums.includes(c.v)) {
+      if (p.sc) {
+        p.sc = false; room.discard.push({ k: 'a', v: 'sc' }, c);
+        log(room, `🛡️ ${p.name} سحب ${c.v} مكرراً لكن «فرصة ثانية» أنقذته`);
+      } else {
+        log(room, `💥 ${p.name} سحب ${c.v} مكرراً وخسر الجولة`);
+        room.discard.push(c);
+        discardHand(room, p);
+        p.status = 'busted';
+      }
+    } else {
+      p.nums.push(c.v);
+      if (p.nums.length >= 7) { room.over = 'flip7'; room.flipper = p.id; log(room, `🎉 ${p.name} حقق Flip 7!`); }
+    }
+  } else if (c.k === 'm') {
+    p.mods.push(c.v);
+  } else if (c.v === 'sc') {
+    if (!p.sc) p.sc = true;
+    else {
+      const other = room.players.find(q => q.id !== p.id && q.status === 'active' && !q.sc);
+      if (other) { other.sc = true; log(room, `🛡️ ${p.name} أعطى «فرصة ثانية» إلى ${other.name}`); }
+      else room.discard.push(c);
+    }
+  } else {
+    room.queue.push({ actor: p.id, card: c.v }); // تجميد / اسحب ثلاثاً: تُحلّ بعد الحدث الحالي
+  }
+}
+
+function drawFor(room, p) {
+  const c = draw(room);
+  if (!c) { room.over = 'nodeck'; return false; }
+  log(room, `${p.name} سحب ${cardName(c)}`);
+  applyCard(room, p, c);
+  return true;
+}
+
+function resolveAction(room, card, target) {
+  room.discard.push({ k: 'a', v: card });
+  if (card === 'freeze') {
+    target.status = 'frozen';
+    log(room, `🧊 ${target.name} تم تجميده وحفظ نقاطه`);
+  } else {
+    log(room, `🃏 ${target.name} يسحب ثلاث بطاقات`);
+    for (let i = 0; i < 3; i++) {
+      if (target.status !== 'active' || room.over) break;
+      if (!drawFor(room, target)) break;
+    }
+  }
+}
+
+function nextActive(room, from) {
+  const n = room.players.length;
+  for (let i = 1; i <= n; i++) { const idx = (from + i) % n; if (room.players[idx].status === 'active') return idx; }
+  return from;
+}
+
+// يحلّ البطاقات المعلّقة ثم يمرّر الدور أو ينهي الجولة
+function settle(room, moveTurn) {
+  for (;;) {
+    if (room.over) return endRound(room);
+    while (room.queue.length) {
+      const q = room.queue[0];
+      if (byId(room, q.actor).status === 'active') break;
+      room.queue.shift(); room.discard.push({ k: 'a', v: q.card });
+    }
+    if (!room.queue.length) break;
+    const q = room.queue[0];
+    const targets = room.players.filter(p => p.status === 'active');
+    if (targets.length === 1) { room.queue.shift(); resolveAction(room, q.card, targets[0]); continue; }
+    room.pending = { actor: q.actor, card: q.card, targets: targets.map(p => p.id) };
+    return schedule(room);
+  }
+  room.pending = null;
+  if (room.stage === 'deal') { room.stage = 'turns'; room.turn = room.dealer; moveTurn = true; }
+  if (!room.players.some(p => p.status === 'active')) return endRound(room);
+  if (moveTurn || room.players[room.turn].status !== 'active') room.turn = nextActive(room, room.turn);
+  schedule(room);
+}
+
+function startRound(room) {
+  for (const p of room.players) discardHand(room, p);
+  room.round++; room.over = null; room.flipper = null; room.queue = []; room.pending = null;
+  room.stage = 'deal'; room.phase = 'playing'; room.lastRound = null;
+  if (room.deck.length < 20 && room.discard.length) { room.deck = shuffle(room.deck.concat(room.discard)); room.discard = []; }
+  room.dealer = (room.dealer + 1) % room.players.length;
+  for (const p of room.players) p.status = 'active';
+  log(room, `— الجولة ${room.round} —`);
+  const n = room.players.length;
+  for (let i = 1; i <= n && !room.over; i++) {
+    const p = room.players[(room.dealer + i) % n];
+    if (!drawFor(room, p)) break;
+  }
+  settle(room, false);
+}
+
+function endRound(room) {
+  clearTimeout(room.timer); room.timer = null; room.deadline = null; room.pending = null;
+  const scores = room.players.map(p => {
+    const s = roundScore(p);
+    p.total += s;
+    return { id: p.id, score: s, busted: p.status === 'busted', flip7: room.flipper === p.id };
+  });
+  room.lastRound = { reason: room.over || 'done', flipper: room.flipper, scores };
+  const top = Math.max(...room.players.map(p => p.total));
+  const leaders = room.players.filter(p => p.total === top);
+  if (top >= TARGET && leaders.length === 1) { room.phase = 'gameEnd'; room.winner = leaders[0].id; }
+  else room.phase = 'roundEnd';
+  broadcast(room);
+}
+
+/* ---------- الأوامر ---------- */
+function actHit(room, p) { drawFor(room, p); settle(room, true); broadcast(room); }
+function actStay(room, p) { p.status = 'stayed'; log(room, `✋ ${p.name} توقف`); settle(room, true); broadcast(room); }
+function actTarget(room, targetId) {
+  const q = room.queue.shift();
+  resolveAction(room, q.card, byId(room, targetId));
+  settle(room, room.stage === 'turns'); broadcast(room);
+}
+
+/* ---------- اللاعب الآلي ---------- */
+function botWantsHit(room, p) {
+  if (p.nums.length === 0) return true;
+  const pot = roundScore(p);
+  const dups = room.deck.filter(c => c.k === 'n' && p.nums.includes(c.v)).length;
+  const risk = p.sc ? 0 : dups / Math.max(1, room.deck.length);
+  if (p.nums.length >= 6) return risk < 0.25 || p.sc;
+  if (pot < 14) return risk < 0.5;
+  if (pot < 26) return risk < 0.2;
+  return p.sc && risk === 0 && pot < 34;
+}
+function botTarget(room, actor, pend) {
+  const opp = pend.targets.filter(id => id !== actor.id).map(id => byId(room, id));
+  const top = list => list.sort((a, b) => b.nums.length - a.nums.length || roundScore(b) - roundScore(a))[0];
+  if (pend.card === 'freeze') return roundScore(actor) >= 20 || !opp.length ? actor.id : top(opp).id;
+  return opp.length ? top(opp).id : actor.id;
+}
+function botMove(room) {
+  if (room.phase !== 'playing') return;
+  if (room.pending) {
+    const a = byId(room, room.pending.actor);
+    return actTarget(room, botTarget(room, a, room.pending));
+  }
+  const p = room.players[room.turn];
+  if (botWantsHit(room, p)) actHit(room, p); else actStay(room, p);
+}
+function schedule(room) {
+  clearTimeout(room.timer);
+  if (room.phase !== 'playing') return;
+  const actor = room.pending ? byId(room, room.pending.actor) : room.players[room.turn];
+  const delay = isAuto(actor) ? BOT_DELAY_MS : HUMAN_TURN_MS;
+  room.deadline = isAuto(actor) ? null : Date.now() + delay;
+  room.timer = setTimeout(() => botMove(room), delay);
+}
+
+/* ---------- الشبكة ---------- */
+const send = (ws, o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
+const cleanName = n => String(n || '').replace(/[<>&"']/g, '').trim().slice(0, 14) || 'لاعب';
+
+function attach(ws, room, p) {
+  if (p.ws && p.ws !== ws) { try { p.ws.close(); } catch {} }
+  p.ws = ws; p.connected = true; ws.ctx = { room, pid: p.id };
+  clearTimeout(room.cleanup);
+  send(ws, { t: 'joined', token: p.token, code: room.code });
+  broadcast(room);
+}
+
+function onMessage(ws, raw) {
+  let m; try { m = JSON.parse(raw); } catch { return; }
+  if (m.t === 'create') {
+    const room = makeRoom(); const p = addPlayer(room, cleanName(m.name));
+    return attach(ws, room, p);
+  }
+  if (m.t === 'join') {
+    const room = rooms.get(String(m.code || '').toUpperCase().trim());
+    if (!room) return send(ws, { t: 'err', m: 'الغرفة غير موجودة' });
+    if (room.phase !== 'lobby') return send(ws, { t: 'err', m: 'اللعبة بدأت بالفعل' });
+    if (room.players.length >= MAX_PLAYERS) return send(ws, { t: 'err', m: 'الغرفة ممتلئة' });
+    return attach(ws, room, addPlayer(room, cleanName(m.name)));
+  }
+  if (m.t === 'rejoin') {
+    const s = sessions.get(m.token);
+    const p = s && s.room.players.find(x => x.id === s.pid);
+    if (!p || !rooms.has(s.room.code)) return send(ws, { t: 'gone' });
+    return attach(ws, s.room, p);
+  }
+  const ctx = ws.ctx; if (!ctx) return;
+  const room = ctx.room; const me = byId(room, ctx.pid); if (!me) return;
+  const isHost = hostOf(room)?.id === me.id;
+
+  switch (m.t) {
+    case 'bot':
+      if (room.phase === 'lobby' && isHost && room.players.length < MAX_PLAYERS) {
+        const n = room.players.filter(p => p.bot).length + 1;
+        addPlayer(room, `آلي ${n}`, true); broadcast(room);
+      }
+      break;
+    case 'kick': {
+      const t = byId(room, m.id);
+      if (room.phase === 'lobby' && isHost && t && t.id !== me.id) {
+        room.players.splice(room.players.indexOf(t), 1);
+        if (t.ws) send(t.ws, { t: 'gone' });
+        sessions.delete(t.token); broadcast(room);
+      }
+      break;
+    }
+    case 'start':
+      if (room.phase === 'lobby' && isHost && room.players.length >= 2) {
+        room.deck = buildDeck(); room.discard = []; room.dealer = -1; room.round = 0;
+        room.players.forEach(p => { p.total = 0; }); room.winner = null;
+        startRound(room); broadcast(room);
+      }
+      break;
+    case 'next':
+      if (room.phase === 'roundEnd') { startRound(room); broadcast(room); }
+      break;
+    case 'again':
+      if (room.phase === 'gameEnd' && isHost) {
+        room.phase = 'lobby'; room.winner = null; room.log = [];
+        room.players.forEach(p => { p.total = 0; p.nums = []; p.mods = []; p.sc = false; p.status = 'out'; });
+        broadcast(room);
+      }
+      break;
+    case 'hit': case 'stay':
+      if (room.phase === 'playing' && !room.pending && room.players[room.turn].id === me.id && me.status === 'active')
+        (m.t === 'hit' ? actHit : actStay)(room, me);
+      break;
+    case 'target':
+      if (room.phase === 'playing' && room.pending && room.pending.actor === me.id && room.pending.targets.includes(m.id))
+        actTarget(room, m.id);
+      break;
+    case 'leave': leave(ws, room, me); break;
+  }
+}
+
+function leave(ws, room, me) {
+  sessions.delete(me.token); ws.ctx = null;
+  if (room.phase === 'lobby') room.players.splice(room.players.indexOf(me), 1);
+  else { me.bot = true; me.connected = false; me.name += ' (آلي)'; }
+  checkEmpty(room);
+  send(ws, { t: 'gone' });
+  if (rooms.has(room.code)) broadcast(room);
+}
+function checkEmpty(room, immediate = true) {
+  if (humans(room).some(p => p.connected)) return;
+  if (room.phase === 'lobby' && immediate) return destroy(room);
+  clearTimeout(room.cleanup);
+  room.cleanup = setTimeout(() => { if (!humans(room).some(p => p.connected)) destroy(room); }, 10 * 60 * 1000);
+}
+function destroy(room) {
+  clearTimeout(room.timer); clearTimeout(room.cleanup);
+  for (const p of room.players) sessions.delete(p.token);
+  rooms.delete(room.code);
+}
+
+/* ---------- HTTP + WebSocket ---------- */
+const server = http.createServer((req, res) => {
+  if (req.url === '/healthz') { res.end('ok'); return; }
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+  fs.createReadStream(path.join(__dirname, 'index.html')).pipe(res);
+});
+const wss = new WebSocketServer({ server, maxPayload: 2048 });
+wss.on('connection', ws => {
+  ws.isAlive = true; ws.on('pong', () => { ws.isAlive = true; });
+  ws.on('message', raw => { try { onMessage(ws, raw.toString()); } catch (e) { console.error(e); } });
+  ws.on('close', () => {
+    const c = ws.ctx; if (!c) return;
+    const p = byId(c.room, c.pid); if (!p || p.ws !== ws) return;
+    p.connected = false;
+    checkEmpty(c.room, false);
+    if (rooms.has(c.room.code)) { broadcast(c.room); if (c.room.phase === 'playing') schedule(c.room); }
+  });
+});
+setInterval(() => wss.clients.forEach(ws => { if (!ws.isAlive) return ws.terminate(); ws.isAlive = false; ws.ping(); }), 25000);
+
+server.listen(PORT, () => console.log(`Sabaa Awraq server on http://localhost:${PORT}`));
