@@ -91,7 +91,7 @@ function publicState(room, me) {
     pending: room.pending, deadline: room.deadline, winner: room.winner,
     players: room.players.map(p => ({
       id: p.id, name: p.name, bot: p.bot, connected: p.connected, total: p.total,
-      nums: p.nums, mods: p.mods, sc: p.sc, status: p.status, score: roundScore(p), voice: p.voice, muted: p.muted, forced: p.forced,
+      nums: p.nums, mods: p.mods, sc: p.sc, status: p.status, score: roundScore(p), voice: p.voice, muted: p.muted, forced: p.forced, removed: !!p.removed,
     })),
     log: room.log.slice(-30), events: room.events.slice(-8), lastRound: room.lastRound,
   };
@@ -195,6 +195,17 @@ function settle(room, moveTurn) {
   schedule(room);
 }
 
+// يزيل المطرودين قبل جولة جديدة؛ يرجع true إذا انتهت اللعبة لقلّة اللاعبين
+function purgeRemoved(room) {
+  if (room.players.some(p => p.removed)) {
+    let kept = 0;
+    for (let i = 0; i <= room.dealer && i < room.players.length; i++) if (!room.players[i].removed) kept++;
+    room.players = room.players.filter(p => !p.removed);
+    room.dealer = kept - 1;
+  }
+  if (room.phase === 'roundEnd' && room.players.length < 2) { room.phase = 'gameEnd'; room.winner = room.players[0]?.id || null; return true; }
+  return false;
+}
 function startRound(room) {
   for (const p of room.players) discardHand(room, p);
   room.round++; room.over = null; room.flipper = null; room.queue = []; room.pending = null;
@@ -314,12 +325,27 @@ function onMessage(ws, raw) {
       break;
     case 'kick': {
       const t = byId(room, m.id);
-      if (room.phase === 'lobby' && isHost && t && t.id !== me.id) {
+      if (!isHost || !t || t.id === me.id || t.removed) break;
+      if (room.phase === 'lobby') {
         room.players.splice(room.players.indexOf(t), 1);
-        if (t.ws) send(t.ws, { t: 'gone' });
+        if (t.ws) send(t.ws, { t: 'kicked' });
         sessions.delete(t.token); broadcast(room);
+      } else {
+        // أثناء اللعب: يكمل لاعب آلي الجولة الحالية، ثم يُزال من الغرفة عند بدء الجولة التالية
+        log(room, `🚫 ${t.name} طُرد من اللعبة`);
+        t.removed = true; t.voice = false;
+        if (!t.bot) { if (t.ws) send(t.ws, { t: 'kicked' }); sessions.delete(t.token); t.bot = true; t.connected = false; t.name += ' (آلي)'; }
+        if (room.phase === 'playing') schedule(room);
+        broadcast(room);
       }
       break;
+    }
+    case 'transferhost': {   // نقل الإدارة يدوياً إلى لاعب بشري متصل
+      const t = byId(room, m.id);
+      if (!isHost || !t || t.bot || t.removed || !t.connected || t.id === me.id) break;
+      room.hostId = t.id;
+      log(room, `👑 ${me.name} نقل الإدارة إلى ${t.name}`); emit(room, { k: 'host', actor: t.id });
+      broadcast(room); break;
     }
     case 'start':
       if (room.phase === 'lobby' && isHost && room.players.length >= 2) {
@@ -329,11 +355,11 @@ function onMessage(ws, raw) {
       }
       break;
     case 'next':
-      if (room.phase === 'roundEnd') { startRound(room); broadcast(room); }
+      if (room.phase === 'roundEnd') { if (!purgeRemoved(room)) startRound(room); broadcast(room); }
       break;
     case 'again':
       if (room.phase === 'gameEnd' && isHost) {
-        room.phase = 'lobby'; room.winner = null; room.log = [];
+        purgeRemoved(room); room.phase = 'lobby'; room.winner = null; room.log = [];
         room.players.forEach(p => { p.total = 0; p.nums = []; p.mods = []; p.sc = false; p.status = 'out'; });
         broadcast(room);
       }
@@ -345,6 +371,9 @@ function onMessage(ws, raw) {
     case 'target':
       if (room.phase === 'playing' && room.pending && room.pending.actor === me.id && room.pending.targets.includes(m.id))
         actTarget(room, m.id);
+      break;
+    case 'rename':   // تغيير الاسم في غرفة الانتظار فقط
+      if (room.phase === 'lobby') { me.name = cleanName(m.name); broadcast(room); }
       break;
     case 'voice':
       me.voice = !!m.on; me.muted = me.voice && (!!m.muted || me.forced); broadcast(room); break;
