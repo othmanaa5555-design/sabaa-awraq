@@ -230,6 +230,15 @@ small.wn{color:var(--acc);font-weight:700;font-size:.78em}
 .swt{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--pill);border-radius:14px;padding:12px 14px;font-size:.95rem;text-align:right;box-shadow:none}
 .swt .tg{width:44px;height:26px;border-radius:99px;background:#475569;position:relative;flex:none;transition:background .2s}.swt .tg:after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:inset-inline-start .2s}
 .swt.on .tg{background:#d97706}.swt.on .tg:after{inset-inline-start:21px}
+
+/* ===== رمز الغرفة داخل اللعبة ===== */
+.pill.codep{background:#3b3180;color:#fff;font-weight:800;letter-spacing:2px;direction:ltr;display:inline-flex;gap:5px;align-items:center;border:1px dashed #8b7dff;cursor:pointer}
+.pill.codep .sh{letter-spacing:0;opacity:.85}
+.roombox{background:var(--bar2);border:1px solid var(--bd);border-radius:16px;padding:12px;text-align:center}
+.roombox .l{font-size:.78rem;opacity:.7}.roombox .n{font-size:2.3rem;font-weight:900;letter-spacing:8px;direction:ltr;margin:2px 0 8px;padding-inline-start:8px}
+.r2{display:flex;gap:8px}.r2 .btn{flex:1;padding:11px 8px;font-size:.9rem;box-shadow:none}
+.bigcode{font-size:2rem;font-weight:900;letter-spacing:6px;direction:ltr;text-align:center;padding-inline-start:6px}
+@media (max-width:380px){.pill.codep .sh{display:none}}
 </style>
 </head>
 <body>
@@ -433,6 +442,8 @@ function bindVoice() {
   const rn = document.getElementById('rn');
   if (rn) rn.onkeydown = e => { if (e.key === 'Enter') saveRn(); else if (e.key === 'Escape') { renaming = false; render(); } };
   document.querySelectorAll('[data-log]').forEach(b => b.onclick = () => { menuOpen = 'log'; render(); });
+  document.querySelectorAll('[data-share]').forEach(b => b.onclick = shareRoom);
+  document.querySelectorAll('[data-copy]').forEach(b => b.onclick = copyCode);
   document.querySelectorAll('[data-lockm]').forEach(b => b.onclick = () => { S.locked = !S.locked; b.classList.toggle('on', S.locked); send({ t: 'lock', on: S.locked }); });
   document.querySelectorAll('[data-specvm]').forEach(b => b.onclick = () => { S.specAllow = S.specAllow === false; b.classList.toggle('on', S.specAllow); S.specs.forEach(x => x.allow = S.specAllow); document.querySelectorAll('[data-specv]').forEach(v => v.textContent = S.specAllow ? '🎧 مسموح' : '🔇 ممنوع'); send({ t: 'specvoice', id: 'all', on: S.specAllow }); });
   document.querySelectorAll('[data-specv]').forEach(b => b.onclick = () => { const x = S.specs.find(y => y.id === b.dataset.specv); if (!x) return; x.allow = x.allow === false; b.textContent = x.allow ? '🎧 مسموح' : '🔇 ممنوع'; send({ t: 'specvoice', id: x.id, on: x.allow }); });
@@ -566,6 +577,16 @@ function home() {
 }
 
 let renaming = false;
+function shareRoom() {
+  if (!S) return;
+  if (S.locked) return toast('🔒 الغرفة مقفلة: لا يمكن للآخرين الدخول');
+  const url = location.origin + '/?room=' + S.code;
+  if (navigator.share) navigator.share({ title: 'سبع ورقات', text: 'انضم إلى لعبتي!', url }).catch(() => {});
+  else { navigator.clipboard?.writeText(url); toast('✔ تم نسخ الرابط'); }
+}
+function copyCode() { if (!S) return; navigator.clipboard?.writeText(S.code); toast('✔ تم نسخ الرمز ' + S.code); }
+const roomCard = () => `<div class="roombox"><div class="l">رمز الغرفة${S.locked ? ' · 🔒 مقفلة' : ''}</div><div class="n">${esc(S.code)}</div>
+  ${S.locked ? '' : '<div class="r2"><button class="btn" data-share>📤 مشاركة الرابط</button><button class="btn alt" data-copy>📋 نسخ الرمز</button></div>'}</div>`;
 const wb = p => p.wins ? ` <small class="wn">🏆${p.wins}</small>` : '';
 const leadInfo = () => {
   if (!S || S.phase === 'lobby') return null;
@@ -611,11 +632,7 @@ function lobby() {
       : `<div class="wait">بانتظار المضيف ليبدأ اللعبة…</div>`}
     <button class="btn danger" id="leave">خروج</button>
     <div class="sub">الفائز: أول من يصل إلى ${S.target} نقطة</div></div></div>`;
-  document.getElementById('share').onclick = () => {
-    const url = location.origin + '/?room=' + S.code;
-    if (navigator.share) navigator.share({ title: 'سبع ورقات', text: 'انضم إلى لعبتي!', url }).catch(() => {});
-    else { navigator.clipboard?.writeText(url); toast('تم نسخ الرابط'); }
-  };
+  document.getElementById('share').onclick = shareRoom;
   document.querySelectorAll('[data-k]').forEach(b => b.onclick = () => send({ t: 'kick', id: b.dataset.k }));
   document.querySelectorAll('[data-sv]').forEach(b => b.onclick = () => { const x = S.specs.find(y => y.id === b.dataset.sv); if (x) send({ t: 'specvoice', id: x.id, on: x.allow === false }); });
   document.querySelectorAll('[data-ks]').forEach(b => b.onclick = () => send({ t: 'kickspec', id: b.dataset.ks }));
@@ -671,13 +688,14 @@ function game() {
   const fresh = S.log.length !== logSeen && menuOpen !== 'log';
 
   $app.innerHTML = `<div class="game"><div class="main ${others.length >= 4 ? 'crowd' : ''}">
-    <div class="top"><span class="pill">الجولة ${S.round}</span><span class="pill" title="البطاقات المتبقية">🂠 ${S.deckCount}</span>
+    <div class="top"><span class="pill codep" data-share title="رمز الغرفة — اضغط للمشاركة">${S.locked ? '🔒' : ''}${esc(S.code)}<span class="sh">📤</span></span><span class="pill">الجولة ${S.round}</span><span class="pill" title="البطاقات المتبقية">🂠 ${S.deckCount}</span>
       <span class="sp"></span>${lead ? `<span class="pill leadp" title="المتصدر">👑 ${esc(lead.names[0])}${lead.names.length > 1 ? ' +' + (lead.names.length - 1) : ''} · ${lead.top}</span>` : ''}${S.spectator ? '<span class="pill specp">👁 مشاهد</span>' : ''}${voiceUI()}<span class="pill" id="cd"></span><span class="pill">الهدف ${S.target}</span><button class="vbtn" data-menu title="القائمة">⚙️</button></div>
     <div class="ticker" data-log>${S.log.slice(-3).map(l => `<div>${esc(l)}</div>`).join('')}<span class="lg ${fresh ? 'new' : ''}">السجل ▲</span></div>
     <div class="table ${others.length >= 4 ? 'compact' : ''}">${others.map(playerHTML).join('')}</div>
     ${me ? `<div class="bar"><div class="info"><span>مجموعك: <b>${me.total}</b></span><span>هذه الجولة: <b class="score">${me.score}</b></span></div>
       ${playerHTML(me)}${bar}</div>` : '<div class="bar"><div class="eye">👁 أنت تشاهد الآن — تنضم لاعباً عند بدء لعبة جديدة</div></div>'}</div>
     <aside class="side">
+      <div class="sbox"><h3>رمز الغرفة${S.locked ? ' 🔒' : ''}</h3><div class="bigcode">${esc(S.code)}</div>${S.locked ? '' : '<div class="r2"><button class="btn" data-share>📤 مشاركة</button><button class="btn alt" data-copy>📋 نسخ</button></div>'}</div>
       <div class="sbox"><h3>الترتيب</h3>${ranks}</div>
       <div class="sbox grow"><h3>سجل اللعب</h3><div class="logfull" id="logfull">${logs}</div></div>
       <div class="sbox"><h3>اختصارات</h3><div style="font-size:.88rem;line-height:1.9"><kbd>H</kbd> أو <kbd>Space</kbd> سحب · <kbd>S</kbd> توقف<br><kbd>1</kbd>…<kbd>9</kbd> اختيار هدف البطاقة</div></div>
@@ -699,6 +717,7 @@ function game() {
 function menuModal() {
   const host = S.you === S.hostId, anyVoice = S.players.some(p => p.voice && !p.forced && p.id !== S.you);
   modal(`<div class="sh2"><h2>⚙️ القائمة</h2><button class="xclose" data-close aria-label="إغلاق">✕</button></div>
+    ${roomCard()}
     <div class="sub" style="margin:0">الخلفية</div>
     <div class="swatches">${THEMES.map(t => `<button class="sw ${theme === t[0] ? 'sel' : ''}" data-th="${t[0]}" style="background:linear-gradient(160deg,${t[2]},${t[3]})">${t[1]}</button>`).join('')}</div>
     <div class="sub" style="margin:0">المؤثرات الصوتية</div>
