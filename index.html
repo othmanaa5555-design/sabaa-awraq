@@ -83,9 +83,44 @@ tr.w td{color:#ffd24a;font-weight:800}td:first-child,th:first-child{text-align:r
 #banner{position:fixed;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translate(-50%,-140%);z-index:30;max-width:92vw;padding:12px 20px;border-radius:16px;font-weight:800;font-size:1.05rem;text-align:center;background:#3b2f86;box-shadow:0 8px 30px #000a;transition:transform .35s cubic-bezier(.2,1.4,.4,1);pointer-events:none}
 #banner.show{transform:translate(-50%,0)}
 #banner.bad{background:#b91c1c}#banner.good{background:#15803d}
+.menuchips{display:flex;gap:10px}.menuchips .btn{flex:1;padding:12px}
 .toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:#ef4444;padding:8px 16px;border-radius:99px;z-index:40}
 
 @media (max-width:520px){.top .vl{display:none}.top{gap:5px;padding:6px 8px;font-size:.8rem;flex-wrap:nowrap}.pill{padding:3px 8px}.vbtn{padding:4px 9px;font-size:.82rem}}
+
+/* ===== المظهر: مينيمال ===== */
+html[data-theme=minimal],html[data-theme=minimal] body{background:#0f1115}
+[data-theme=minimal] .top{background:transparent;color:#8b93a7}
+[data-theme=minimal] .pill{background:transparent;padding:4px 2px}
+[data-theme=minimal] .vbtn{background:#171a21;border:1px solid #232838}
+[data-theme=minimal] .vbtn.on{background:#12251a;border-color:#1f6b3c}
+[data-theme=minimal] .vbtn.muted{background:#2a1618;border-color:#7f1d1d}
+[data-theme=minimal] .vbtn.hm{background:#2a1618}
+[data-theme=minimal] .ticker{background:transparent;color:#8b93a7}
+[data-theme=minimal] .ticker div:last-child{color:#fff}
+[data-theme=minimal] .pt{background:#171a21;border:1.5px solid transparent}
+[data-theme=minimal] .pt.me{background:#1b2030}
+[data-theme=minimal] .pt.turn{border-color:#7c9cff;box-shadow:none}
+[data-theme=minimal] .pt.speaking{border-color:#34d399;box-shadow:none}
+[data-theme=minimal] .card{background:#222733;border:0;border-bottom:4px solid hsl(var(--h,0) 75% 58%);color:hsl(var(--h,0) 85% 74%);text-shadow:none;border-radius:10px}
+[data-theme=minimal] .card.m{background:#2a2412;border-bottom-color:#ffd166;color:#ffd166}
+[data-theme=minimal] .card.a{background:#241a3a;border-bottom-color:#a78bfa;color:#c4b5fd}
+[data-theme=minimal] .tag{background:#222733;color:#aab1c4}
+[data-theme=minimal] .tag.busted{background:#2a1618;color:#ff8a8a}[data-theme=minimal] .tag.stayed{background:#12251a;color:#6ee7a1}[data-theme=minimal] .tag.frozen{background:#10242b;color:#7dd3fc}
+[data-theme=minimal] .prog{background:#222733}[data-theme=minimal] .prog i{background:#7c9cff}
+[data-theme=minimal] .bar{background:#12151b}
+[data-theme=minimal] .btn{background:#7c9cff;color:#0b1020;box-shadow:none}
+[data-theme=minimal] .btn:active{transform:scale(.98)}
+[data-theme=minimal] .btn.alt{background:#222733;color:#e8eaf0}
+[data-theme=minimal] .btn.go{background:#7c9cff;color:#0b1020}
+[data-theme=minimal] .btn.stop{background:#222733;color:#e8eaf0}
+[data-theme=minimal] .btn.danger{background:#2a1618;color:#ff9a9a}
+[data-theme=minimal] .sheet{background:#171a21;border:1px solid #232838}
+[data-theme=minimal] .panel,[data-theme=minimal] .main,[data-theme=minimal] .sbox{background:#12151b;border-color:#232838}
+[data-theme=minimal] .pl,[data-theme=minimal] .code,[data-theme=minimal] input{background:#171a21;border-color:#232838}
+[data-theme=minimal] #banner{background:#232838}[data-theme=minimal] #banner.bad{background:#7f1d1d}[data-theme=minimal] #banner.good{background:#14532d}
+[data-theme=minimal] kbd{background:#222733;border-color:#2c3345}
+
 /* حاسوب / شاشات عريضة */
 @media (min-width:900px){
   .game{gap:16px;padding:16px}
@@ -117,7 +152,11 @@ const $app = document.getElementById('app');
 const ACTION_AR = { freeze: 'تجميد 🧊', flip3: 'اسحب ثلاثاً 🃏', sc: 'فرصة ثانية 🛡️' };
 const STATUS_AR = { busted: '💥 خسر', stayed: '✋ توقف', frozen: '🧊 مجمّد' };
 let ws, S = null, token = localStorage.f7token || '', errMsg = '', prevCount = {}, lastRound = 0;
-let lastEv = null, fx = null;
+let lastEv = null, fx = null, menuOpen = null;
+let theme = localStorage.f7theme === 'minimal' ? 'minimal' : 'dark';
+function applyTheme() { document.documentElement.dataset.theme = theme; document.querySelector('meta[name=theme-color]').content = theme === 'minimal' ? '#0f1115' : '#14102a'; }
+function setTheme(t) { theme = t; localStorage.f7theme = t; applyTheme(); render(); }
+applyTheme();
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pname = id => { const p = S && S.players.find(x => x.id === id); return p ? p.name : '؟'; };
 
@@ -130,7 +169,7 @@ function connect() {
     if (m.t === 'joined') { token = m.token; localStorage.f7token = token; history.replaceState(null, '', '?room=' + m.code); }
     else if (m.t === 'state') { onState(m.s); }
     else if (m.t === 'rtc') { onRtc(m); }
-    else if (m.t === 'gone') { S = null; lastEv = null; voiceLeave(true); token = ''; localStorage.removeItem('f7token'); history.replaceState(null, '', location.pathname); render(); }
+    else if (m.t === 'gone') { S = null; lastEv = null; menuOpen = null; voiceLeave(true); token = ''; localStorage.removeItem('f7token'); history.replaceState(null, '', location.pathname); render(); }
     else if (m.t === 'err') { errMsg = m.m; render(); }
   };
   ws.onclose = () => setTimeout(connect, 1500);
@@ -165,6 +204,7 @@ function nextBanner() {
     case 'scgive': txt = ev.target === me ? `🛡️ ${A} أعطاك «فرصة ثانية»` : `🛡️ ${A} أعطى «فرصة ثانية» إلى ${T}`; cls = ev.target === me ? 'good' : ''; break;
     case 'scsave': txt = ev.actor === me ? '🛡️ «فرصة ثانية» أنقذتك!' : `🛡️ «فرصة ثانية» أنقذت ${A}`; cls = ev.actor === me ? 'good' : ''; break;
     case 'bust': txt = ev.actor === me ? '💥 خسرت الجولة' : `💥 ${A} خسر الجولة`; cls = ev.actor === me ? 'bad' : ''; break;
+    case 'host': txt = ev.actor === me ? '👑 أنت المضيف الآن' : `👑 ${A} أصبح المضيف`; cls = ev.actor === me ? 'good' : ''; break;
     case 'flip7': txt = ev.actor === me ? '🎉 حققت 7 بطاقات! (+15)' : `🎉 ${A} حقق 7 بطاقات!`; cls = ev.actor === me ? 'good' : ''; break;
   }
   const b = document.getElementById('banner');
@@ -269,6 +309,12 @@ function hostMuteBtn(p) {
                   : `<button class="vbtn hm" data-hm="${p.id}" data-on="1" title="كتم ميكروفونه">🔇 كتم</button>`;
 }
 function bindVoice() {
+  document.querySelectorAll('[data-menu]').forEach(b => b.onclick = () => { menuOpen = 'menu'; render(); });
+  document.querySelectorAll('[data-exit]').forEach(b => b.onclick = () => { menuOpen = 'confirm'; render(); });
+  document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { menuOpen = null; render(); });
+  document.querySelectorAll('[data-theme]').forEach(b => b.onclick = () => setTheme(b.dataset.theme));
+  document.querySelectorAll('[data-theme-cycle]').forEach(b => b.onclick = () => setTheme(theme === 'dark' ? 'minimal' : 'dark'));
+  document.querySelectorAll('[data-yes]').forEach(b => b.onclick = () => { menuOpen = null; voiceLeave(); send({ t: 'leave' }); });
   document.querySelectorAll('[data-hm]').forEach(b => b.onclick = e => { e.stopPropagation(); send({ t: 'hostmute', id: b.dataset.hm, on: b.dataset.on === '1' }); });
   document.querySelector('[data-hmall]')?.addEventListener('click', () => send({ t: 'hostmute', id: 'all', on: true }));
   document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => ({ join: voiceJoin, mute: voiceMute, leave: () => voiceLeave(), snd: soundCycle })[b.dataset.v]());
@@ -358,7 +404,7 @@ function sfxFromState(o, n) {
   }
 }
 function sfxEvent(ev, toMe) {
-  const m = { freeze: 'freeze', flip3: 'whoosh', scgive: 'shield', scsave: 'shield', bust: 'bust', flip7: 'fanfare' }[ev.k];
+  const m = { freeze: 'freeze', flip3: 'whoosh', scgive: 'shield', scsave: 'shield', bust: 'bust', flip7: 'fanfare', host: 'chime' }[ev.k];
   if (m) sfx(m);
   if (toMe) setTimeout(() => sfx('warn'), 250);
 }
@@ -378,7 +424,8 @@ function home() {
     <div class="sub" style="margin:2px 0">— أو انضم إلى غرفة —</div>
     <input id="code" maxlength="4" placeholder="رمز الغرفة" value="${esc(code)}" style="letter-spacing:6px;text-transform:uppercase;direction:ltr">
     <button class="btn" id="join">انضمام</button>
-    <div class="err">${esc(errMsg)}</div></div></div>`;
+    <div class="err">${esc(errMsg)}</div>
+    <button class="vbtn" data-theme-cycle style="align-self:center">🎨 تبديل المظهر</button></div></div>`;
   const nm = () => { const n = myName(); localStorage.f7name = n; return n; };
   document.getElementById('create').onclick = () => send({ t: 'create', name: nm() });
   document.getElementById('join').onclick = () => send({ t: 'join', name: nm(), code: document.getElementById('code').value });
@@ -390,7 +437,7 @@ function lobby() {
   $app.innerHTML = `<div class="center"><div class="panel">
     <div class="sub">رمز الغرفة — شاركه مع أصدقائك</div>
     <div class="code">${S.code}</div>
-    <div class="row"><button class="btn alt" id="share">📤 مشاركة الرابط</button><span style="display:flex;gap:6px;align-items:center;justify-content:center">${soundBtn()}${voiceUI()}</span></div>
+    <div class="row"><button class="btn alt" id="share">📤 مشاركة الرابط</button><span style="display:flex;gap:6px;align-items:center;justify-content:center">${soundBtn()}<button class="vbtn" data-theme-cycle title="تبديل المظهر">🎨</button>${voiceUI()}</span></div>
     <div class="plist">${S.players.map(p => `<div class="pl"><span class="nm">${esc(p.name)}${p.id === S.you ? ' (أنت)' : ''}</span>
       ${hostMuteBtn(p)}<small>${p.forced ? '🔒 ' : p.voice ? (p.muted ? '🔇 ' : '🎙️ ') : ''}${p.bot ? '🤖 آلي' : p.id === S.hostId ? '👑 المضيف' : p.connected ? '' : 'غير متصل'}</small>
       ${me && p.id !== S.you ? `<button class="x" data-k="${p.id}">✕</button>` : ''}</div>`).join('')}</div>
@@ -451,7 +498,7 @@ function game() {
 
   $app.innerHTML = `<div class="game"><div class="main">
     <div class="top"><span class="pill">الجولة ${S.round}</span><span class="pill" title="البطاقات المتبقية">🂠 ${S.deckCount}</span>
-      <span class="sp"></span>${S.you === S.hostId && S.players.some(p => p.voice && !p.forced && p.id !== S.you) ? '<button class="vbtn" data-hmall title="كتم جميع اللاعبين">🔇&nbsp;<span class="vl">كتم الكل</span></button>' : ''}${soundBtn()}${voiceUI()}<span class="pill" id="cd"></span><span class="pill">الهدف ${S.target}</span></div>
+      <span class="sp"></span>${voiceUI()}<span class="pill" id="cd"></span><span class="pill">الهدف ${S.target}</span><button class="vbtn" data-menu title="القائمة">⚙️</button></div>
     <div class="ticker">${S.log.slice(-3).map(l => `<div>${esc(l)}</div>`).join('')}</div>
     <div class="table">${others.map(playerHTML).join('')}</div>
     <div class="bar"><div class="info"><span>مجموعك: <b>${me.total}</b></span><span>هذه الجولة: <b class="score">${me.score}</b></span></div>
@@ -471,9 +518,28 @@ function game() {
     el => el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => send({ t: 'target', id: b.dataset.t })));
 
   if (S.phase === 'roundEnd' || S.phase === 'gameEnd') endModal();
+  if (menuOpen === 'menu') menuModal(); else if (menuOpen === 'confirm') confirmModal();
   tick();
 }
 
+function menuModal() {
+  const host = S.you === S.hostId, anyVoice = S.players.some(p => p.voice && !p.forced && p.id !== S.you);
+  modal(`<h2>⚙️ القائمة</h2>
+    <div class="sub" style="margin:0">المظهر</div>
+    <div class="menuchips"><button class="btn ${theme === 'dark' ? '' : 'alt'}" data-theme="dark">الحالي</button><button class="btn ${theme === 'minimal' ? '' : 'alt'}" data-theme="minimal">مينيمال</button></div>
+    <div class="sub" style="margin:0">المؤثرات الصوتية</div>
+    <button class="btn alt" data-v="snd">${SND_ICON[AU.mode]} ${AU.mode ? 'تعمل' : 'متوقفة'}</button>
+    ${host && anyVoice ? '<button class="btn alt" data-hmall>🔇 كتم جميع اللاعبين</button>' : ''}
+    <button class="btn danger" data-exit>🚪 خروج من اللعبة</button>
+    <button class="btn alt" data-close>إغلاق</button>`);
+}
+function confirmModal() {
+  const others = S.players.some(p => p.id !== S.you && !p.bot && p.connected);
+  const note = S.you === S.hostId && others ? '<div class="sub" style="margin:0">أنت المضيف — ستنتقل الصلاحية تلقائياً إلى لاعب آخر.</div>' : '';
+  modal(`<h2>الخروج من اللعبة؟</h2>${note}
+    <div class="sub" style="margin:0">${S.phase === 'lobby' ? 'ستغادر الغرفة.' : 'سيلعب مكانك لاعب آلي حتى نهاية اللعبة.'}</div>
+    <button class="btn danger" data-yes>نعم، اخرج</button><button class="btn alt" data-close>البقاء</button>`);
+}
 function modal(html, bind) {
   const d = document.createElement('div'); d.className = 'modal';
   d.innerHTML = `<div class="sheet">${html}</div>`; $app.appendChild(d); bind && bind(d);
@@ -492,8 +558,9 @@ function endModal() {
   const btn = S.phase === 'gameEnd'
     ? (S.you === S.hostId ? `<button class="btn go" id="again">لعبة جديدة</button>` : `<div class="wait">بانتظار المضيف…</div>`)
     : `<button class="btn go" id="next">الجولة التالية</button>`;
+  const exitBtn = `<button class="btn danger" data-exit>🚪 خروج</button>`;
   modal(`${head}<div class="sub" style="margin:0">${why}</div>
-    <table><tr><th>اللاعب</th><th>الجولة</th><th>المجموع</th></tr>${rows}</table>${btn}`,
+    <table><tr><th>اللاعب</th><th>الجولة</th><th>المجموع</th></tr>${rows}</table>${btn}${exitBtn}`,
     el => { el.querySelector('#next')?.addEventListener('click', () => send({ t: 'next' }));
             el.querySelector('#again')?.addEventListener('click', () => send({ t: 'again' })); });
 }
@@ -509,8 +576,9 @@ function tick() {
 setInterval(tick, 500);
 
 /* اختصارات لوحة المفاتيح */
+addEventListener('keydown', e => { if (e.key === 'Escape' && menuOpen) { menuOpen = null; render(); } });
 addEventListener('keydown', e => {
-  if (!S || S.phase === 'lobby' || /INPUT|TEXTAREA/.test(document.activeElement?.tagName) || e.ctrlKey || e.metaKey) return;
+  if (!S || S.phase === 'lobby' || menuOpen || /INPUT|TEXTAREA/.test(document.activeElement?.tagName) || e.ctrlKey || e.metaKey) return;
   const k = e.key.toLowerCase();
   if (S.phase === 'roundEnd' && (k === 'enter' || k === ' ')) { e.preventDefault(); return send({ t: 'next' }); }
   if (S.phase !== 'playing') return;

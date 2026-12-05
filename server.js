@@ -50,14 +50,27 @@ function makeRoom() {
   const room = {
     code: genCode(), players: [], phase: 'lobby', stage: 'deal', deck: [], discard: [],
     turn: 0, dealer: -1, round: 0, pending: null, queue: [], over: null, flipper: null,
-    log: [], events: [], evId: 0, timer: null, deadline: null, lastRound: null, winner: null, cleanup: null,
+    hostId: null, log: [], events: [], evId: 0, timer: null, deadline: null, lastRound: null, winner: null, cleanup: null,
   };
   rooms.set(room.code, room);
   return room;
 }
 const byId = (room, id) => room.players.find(p => p.id === id);
 const humans = room => room.players.filter(p => !p.bot);
-const hostOf = room => humans(room).find(p => p.connected) || humans(room)[0];
+const HOST_GRACE_MS = 15000;   // مهلة إعادة اتصال المضيف قبل نقل الصلاحية
+function hostOf(room) {
+  const cur = byId(room, room.hostId);
+  if (cur && !cur.bot && (cur.connected || Date.now() - (cur.discAt || 0) < HOST_GRACE_MS)) return cur;
+  const n = humans(room).find(p => p.connected);
+  if (n) {
+    if (room.hostId !== n.id) {
+      if (room.hostId) { log(room, `👑 ${n.name} أصبح المضيف`); emit(room, { k: 'host', actor: n.id }); }
+      room.hostId = n.id;
+    }
+    return n;
+  }
+  return cur && !cur.bot ? cur : humans(room)[0];
+}
 const isAuto = p => p.bot || !p.connected;
 const emit = (room, ev) => { room.events.push({ id: ++room.evId, ...ev }); if (room.events.length > 12) room.events.shift(); };
 const log = (room, m) => { room.log.push(m); if (room.log.length > 30) room.log.shift(); };
@@ -263,7 +276,7 @@ const cleanName = n => String(n || '').replace(/[<>&"']/g, '').trim().slice(0, 1
 
 function attach(ws, room, p) {
   if (p.ws && p.ws !== ws) { try { p.ws.close(); } catch {} }
-  p.ws = ws; p.connected = true; ws.ctx = { room, pid: p.id };
+  p.ws = ws; p.connected = true; p.discAt = 0; ws.ctx = { room, pid: p.id };
   clearTimeout(room.cleanup);
   send(ws, { t: 'joined', token: p.token, code: room.code });
   broadcast(room);
@@ -272,7 +285,7 @@ function attach(ws, room, p) {
 function onMessage(ws, raw) {
   let m; try { m = JSON.parse(raw); } catch { return; }
   if (m.t === 'create') {
-    const room = makeRoom(); const p = addPlayer(room, cleanName(m.name));
+    const room = makeRoom(); const p = addPlayer(room, cleanName(m.name)); room.hostId = p.id;
     return attach(ws, room, p);
   }
   if (m.t === 'join') {
@@ -354,9 +367,11 @@ function leave(ws, room, me) {
   sessions.delete(me.token); ws.ctx = null; me.voice = false;
   if (room.phase === 'lobby') room.players.splice(room.players.indexOf(me), 1);
   else { me.bot = true; me.connected = false; me.name += ' (آلي)'; }
-  checkEmpty(room);
   send(ws, { t: 'gone' });
-  if (rooms.has(room.code)) broadcast(room);
+  if (!humans(room).length) return destroy(room);
+  checkEmpty(room);
+  if (room.phase === 'playing') schedule(room);   // يتولى اللاعب الآلي دوره إن كان دوره
+  broadcast(room);                                // وينتقل المضيف تلقائياً إن كان هو الخارج
 }
 function checkEmpty(room, immediate = true) {
   if (humans(room).some(p => p.connected)) return;
@@ -383,7 +398,8 @@ wss.on('connection', ws => {
   ws.on('close', () => {
     const c = ws.ctx; if (!c) return;
     const p = byId(c.room, c.pid); if (!p || p.ws !== ws) return;
-    p.connected = false; p.voice = false;
+    p.connected = false; p.voice = false; p.discAt = Date.now();
+    setTimeout(() => { if (rooms.has(c.room.code)) broadcast(c.room); }, HOST_GRACE_MS + 500);
     checkEmpty(c.room, false);
     if (rooms.has(c.room.code)) { broadcast(c.room); if (c.room.phase === 'playing') schedule(c.room); }
   });
