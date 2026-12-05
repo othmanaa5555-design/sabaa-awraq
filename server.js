@@ -11,6 +11,7 @@ const PORT = process.env.PORT || 3000;
 const TARGET = 200;           // نقاط الفوز
 const MAX_PLAYERS = 8;
 const MAX_ROOMS = 2000;
+const MAX_SPECS = 8;
 const MAX_CONN_PER_IP = 20;
 const BUCKET_CAP = 80, BUCKET_RATE = 40;       // رسائل: رشقة 80 ثم 40/ث لكل مقبس
 const JOIN_FAILS_MAX = 8, JOIN_BLOCK_MS = 60000; // محاولات انضمام فاشلة لكل IP
@@ -81,6 +82,7 @@ function makeRoom() {
     code, players: [], phase: 'lobby', stage: 'deal', deck: [], discard: [],
     turn: 0, dealer: -1, round: 0, pending: null, queue: [], over: null, flipper: null,
     hostId: null, log: [], events: [], evId: 0, timer: null, deadline: null, lastRound: null, winner: null, cleanup: null,
+    specs: [], locked: false, specAllow: true,
   };
   rooms.set(room.code, room);
   return room;
@@ -106,7 +108,7 @@ const emit = (room, ev) => { room.events.push({ id: ++room.evId, ...ev }); if (r
 const log = (room, m) => { room.log.push(m); if (room.log.length > 30) room.log.shift(); };
 
 function addPlayer(room, name, bot = false) {
-  const p = { id: uid(), token: uid() + uid(), name, bot, ws: null, connected: !bot, total: 0, nums: [], mods: [], sc: false, status: 'out', voice: false, muted: false, forced: false };
+  const p = { id: uid(), token: uid() + uid(), name, bot, ws: null, connected: !bot, total: 0, wins: 0, wasHuman: false, nums: [], mods: [], sc: false, status: 'out', voice: false, muted: false, forced: false };
   room.players.push(p);
   if (!bot) sessions.set(p.token, { room, pid: p.id });
   return p;
@@ -116,11 +118,13 @@ function publicState(room, me) {
   const actor = room.phase === 'playing' ? (room.pending ? byId(room, room.pending.actor) : room.players[room.turn]) : null;
   return {
     code: room.code, phase: room.phase, round: room.round, target: TARGET,
-    you: me.id, hostId: hostOf(room)?.id, turn: actor?.id || null,
+    you: me.id, spectator: !!me.spec, locked: room.locked, hostId: hostOf(room)?.id,
+    specAllow: room.specAllow,
+    specs: room.specs.filter(x => x.connected).map(x => ({ id: x.id, name: x.name, voice: !!x.voice, allow: x.allowVoice !== false })), turn: actor?.id || null,
     deckCount: room.deck.length, discardCount: room.discard.length,
     pending: room.pending, deadline: room.deadline, winner: room.winner,
     players: room.players.map(p => ({
-      id: p.id, name: p.name, bot: p.bot, connected: p.connected, total: p.total,
+      id: p.id, name: p.name, bot: p.bot, connected: p.connected, total: p.total, wins: p.wins || 0,
       nums: p.nums, mods: p.mods, sc: p.sc, status: p.status, score: roundScore(p), voice: p.voice, muted: p.muted, forced: p.forced, removed: !!p.removed,
     })),
     log: room.log.slice(-30), events: room.events.slice(-8), lastRound: room.lastRound,
@@ -128,6 +132,7 @@ function publicState(room, me) {
 }
 function broadcast(room) {
   for (const p of room.players) if (!p.bot && p.ws && p.ws.readyState === 1 && p.ws.bufferedAmount < MAX_BUFFERED) p.ws.send(JSON.stringify({ t: 'state', s: publicState(room, p) }));
+  for (const sp of room.specs) if (sp.connected && sp.ws && sp.ws.readyState === 1 && sp.ws.bufferedAmount < MAX_BUFFERED) sp.ws.send(JSON.stringify({ t: 'state', s: publicState(room, sp) }));
 }
 
 /* ---------- منطق اللعبة ---------- */
@@ -236,6 +241,23 @@ function purgeRemoved(room) {
   if (room.phase === 'roundEnd' && room.players.length < 2) { room.phase = 'gameEnd'; room.winner = room.players[0]?.id || null; return true; }
   return false;
 }
+function startGame(room) {
+  room.deck = buildDeck(); room.discard = []; room.dealer = -1; room.round = 0;
+  room.players.forEach(p => { p.total = 0; }); room.winner = null;
+  startRound(room);
+}
+// تجهيز لعبة/لوبي جديد: إزالة المطرودين ومقاعد من غادر، ثم ضم المشاهدين
+function prepareNext(room) {
+  purgeRemoved(room);
+  room.players = room.players.filter(p => !(p.bot && p.wasHuman));
+  room.dealer = -1;
+  promoteSpecs(room);
+}
+function toLobby(room) {
+  clearTimeout(room.timer);
+  room.phase = 'lobby'; room.winner = null; room.log = []; room.lastRound = null; room.pending = null; room.queue = [];
+  room.players.forEach(p => { p.total = 0; p.nums = []; p.mods = []; p.sc = false; p.status = 'out'; });
+}
 function startRound(room) {
   for (const p of room.players) discardHand(room, p);
   room.round++; room.over = null; room.flipper = null; room.queue = []; room.pending = null;
@@ -262,7 +284,7 @@ function endRound(room) {
   room.lastRound = { reason: room.over || 'done', flipper: room.flipper, scores };
   const top = Math.max(...room.players.map(p => p.total));
   const leaders = room.players.filter(p => p.total === top);
-  if (top >= TARGET && leaders.length === 1) { room.phase = 'gameEnd'; room.winner = leaders[0].id; }
+  if (top >= TARGET && leaders.length === 1) { room.phase = 'gameEnd'; room.winner = leaders[0].id; leaders[0].wins = (leaders[0].wins || 0) + 1; }
   else room.phase = 'roundEnd';
   broadcast(room);
 }
@@ -315,13 +337,46 @@ function schedule(room) {
 const send = (ws, o) => ws.readyState === 1 && ws.bufferedAmount < MAX_BUFFERED && ws.send(JSON.stringify(o));
 const cleanName = n => String(n || '').replace(/[<>&"']/g, '').trim().slice(0, 14) || 'لاعب';
 
-function attach(ws, room, p) {
-  // مقبس واحد = عضوية واحدة: نفصل العضوية السابقة بهدوء قبل الربط الجديد
+// مقبس واحد = عضوية واحدة: نفصل العضوية السابقة بهدوء قبل الربط الجديد
+function detach(ws, room, pid) {
   const c = ws.ctx;
-  if (c && !(c.room === room && c.pid === p.id)) {
-    const old = byId(c.room, c.pid);
-    if (old && old.ws === ws) leave(ws, c.room, old, true); else ws.ctx = null;
+  if (!c || (c.room === room && c.pid === pid)) return;
+  if (c.spec) { const sp = c.room.specs.find(x => x.id === c.pid); if (sp && sp.ws === ws) dropSpec(c.room, sp); }
+  else { const old = byId(c.room, c.pid); if (old && old.ws === ws) leave(ws, c.room, old, true); }
+  ws.ctx = null;
+}
+function dropSpec(room, sp) {
+  sessions.delete(sp.token);
+  room.specs.splice(room.specs.indexOf(sp), 1);
+  if (sp.ws && sp.ws.ctx && sp.ws.ctx.pid === sp.id) sp.ws.ctx = null;
+}
+function pruneSpecs(room) {
+  const now = Date.now();
+  for (const sp of room.specs.slice()) if (!sp.connected && now - sp.discAt > 5 * 60 * 1000) dropSpec(room, sp);
+}
+function attachSpec(ws, room, sp) {
+  detach(ws, room, sp.id);
+  if (sp.ws && sp.ws !== ws) { try { sp.ws.close(); } catch {} }
+  sp.ws = ws; sp.connected = true; sp.discAt = 0; ws.ctx = { room, pid: sp.id, spec: true };
+  send(ws, { t: 'joined', token: sp.token, code: room.code });
+  broadcast(room);
+}
+// الانتقال من مشاهد إلى لاعب في لعبة جديدة أو اللوبي
+function promoteSpecs(room) {
+  pruneSpecs(room);
+  for (const sp of room.specs.slice()) {
+    if (room.players.length >= MAX_PLAYERS) break;
+    if (!sp.connected || !sp.ws) continue;
+    const ws = sp.ws; dropSpec(room, sp);
+    const p = addPlayer(room, sp.name);
+    p.ws = ws; p.connected = true; ws.ctx = { room, pid: p.id };
+    send(ws, { t: 'joined', token: p.token, code: room.code });
   }
+}
+const seatOffer = room => room.players.filter(p => p.bot && !p.removed).map(p => ({ id: p.id, name: p.name.replace(/ \(آلي\)$/, ''), total: p.total, cards: p.nums.length + p.mods.length + (p.sc ? 1 : 0), busted: p.status === 'busted' }));
+
+function attach(ws, room, p) {
+  detach(ws, room, p.id);
   if (p.ws && p.ws !== ws) { try { p.ws.close(); } catch {} }
   p.ws = ws; p.connected = true; p.discAt = 0; ws.ctx = { room, pid: p.id };
   clearTimeout(room.cleanup);
@@ -340,19 +395,57 @@ function onMessage(ws, raw) {
   if (m.t === 'join') {
     if (joinBlocked(ws.ip)) return send(ws, { t: 'err', m: 'محاولات كثيرة، انتظر دقيقة ثم أعد المحاولة' });
     const room = rooms.get(String(m.code || '').toUpperCase().trim());
-    if (!room || room.phase !== 'lobby' || room.players.length >= MAX_PLAYERS) {
-      joinFail(ws.ip);   // رسالة موحّدة: لا تكشف وجود الغرفة أو حالتها
-      return send(ws, { t: 'err', m: 'تعذّر الانضمام: الغرفة غير موجودة أو ممتلئة أو بدأت اللعبة' });
+    if (!room || room.locked) {
+      joinFail(ws.ip);   // رسالة موحّدة: لا تكشف وجود الغرفة أو قفلها
+      return send(ws, { t: 'err', m: 'تعذّر الانضمام: الغرفة غير موجودة أو مقفلة' });
     }
-    return attach(ws, room, addPlayer(room, cleanName(m.name)));
+    if (room.phase === 'lobby' && room.players.length < MAX_PLAYERS) return attach(ws, room, addPlayer(room, cleanName(m.name)));
+    joinFail(ws.ip);   // عرض: مقاعد شاغرة أو مشاهدة
+    return send(ws, { t: 'offer', code: room.code, seats: room.phase === 'lobby' ? [] : seatOffer(room), name: cleanName(m.name) });
+  }
+  if (m.t === 'take' || m.t === 'spectate') {
+    if (joinBlocked(ws.ip)) return send(ws, { t: 'err', m: 'محاولات كثيرة، انتظر دقيقة ثم أعد المحاولة' });
+    const room = rooms.get(String(m.code || '').toUpperCase().trim());
+    if (!room || room.locked) { joinFail(ws.ip); return send(ws, { t: 'err', m: 'تعذّر الانضمام: الغرفة غير موجودة أو مقفلة' }); }
+    if (m.t === 'take') {
+      const p = room.phase !== 'lobby' && byId(room, m.seat);
+      if (!p || !p.bot || p.removed) return send(ws, { t: 'err', m: 'المقعد لم يعد متاحاً' });
+      p.bot = false; p.wasHuman = false; p.name = cleanName(m.name); p.wins = 0; p.token = uid() + uid();
+      p.connected = true; p.voice = false; p.muted = false; p.forced = false;
+      sessions.set(p.token, { room, pid: p.id });
+      log(room, `👤 ${p.name} أخذ مقعداً وأكمل اللعب`);
+      attach(ws, room, p);
+      if (room.phase === 'playing') schedule(room);
+      return;
+    }
+    pruneSpecs(room);
+    if (room.specs.filter(x => x.connected).length >= MAX_SPECS) return send(ws, { t: 'err', m: 'امتلأت أماكن المشاهدة' });
+    const sp = { id: uid(), token: uid() + uid(), name: cleanName(m.name), spec: true, ws: null, connected: true, discAt: 0, voice: false, allowVoice: room.specAllow };
+    room.specs.push(sp); sessions.set(sp.token, { room, pid: sp.id, spec: true });
+    return attachSpec(ws, room, sp);
   }
   if (m.t === 'rejoin') {
     const s = sessions.get(m.token);
+    if (s && s.spec) {
+      const sp = rooms.has(s.room.code) && s.room.specs.find(x => x.id === s.pid);
+      return sp ? attachSpec(ws, s.room, sp) : send(ws, { t: 'gone' });
+    }
     const p = s && s.room.players.find(x => x.id === s.pid);
     if (!p || !rooms.has(s.room.code)) return send(ws, { t: 'gone' });
     return attach(ws, s.room, p);
   }
   const ctx = ws.ctx; if (!ctx) return;
+  if (ctx.spec) {   // المشاهد: لا يملك إلا المغادرة
+    const sp = ctx.room.specs.find(x => x.id === ctx.pid);
+    if (!sp) return;
+    if (m.t === 'leave') { dropSpec(ctx.room, sp); ws.ctx = null; send(ws, { t: 'gone' }); broadcast(ctx.room); }
+    else if (m.t === 'voice') { sp.voice = !!m.on && sp.allowVoice !== false; broadcast(ctx.room); }   // استماع فقط
+    else if (m.t === 'rtc') {
+      const data = validRtc(m.data), t = byId(ctx.room, m.to);
+      if (data && t && t.ws && !t.removed && t.voice && sp.voice && sp.allowVoice !== false) send(t.ws, { t: 'rtc', from: sp.id, data });
+    }
+    return;
+  }
   const room = ctx.room; const me = byId(room, ctx.pid); if (!me || me.removed) return;
   const isHost = hostOf(room)?.id === me.id;
 
@@ -369,12 +462,12 @@ function onMessage(ws, raw) {
       if (room.phase === 'lobby') {
         room.players.splice(room.players.indexOf(t), 1);
         if (t.ws) { send(t.ws, { t: 'kicked' }); t.ws.ctx = null; }
-        sessions.delete(t.token); broadcast(room);
+        sessions.delete(t.token); promoteSpecs(room); broadcast(room);
       } else {
         // أثناء اللعب: يكمل لاعب آلي الجولة الحالية، ثم يُزال من الغرفة عند بدء الجولة التالية
         log(room, `🚫 ${t.name} طُرد من اللعبة`);
         t.removed = true; t.voice = false;
-        if (!t.bot) { if (t.ws) { send(t.ws, { t: 'kicked' }); t.ws.ctx = null; t.ws = null; } sessions.delete(t.token); t.bot = true; t.connected = false; t.name += ' (آلي)'; }
+        if (!t.bot) { if (t.ws) { send(t.ws, { t: 'kicked' }); t.ws.ctx = null; t.ws = null; } sessions.delete(t.token); t.wasHuman = true; t.bot = true; t.connected = false; t.name += ' (آلي)'; }
         if (room.phase === 'playing') schedule(room);
         broadcast(room);
       }
@@ -389,21 +482,38 @@ function onMessage(ws, raw) {
     }
     case 'start':
       if (room.phase === 'lobby' && isHost && room.players.length >= 2) {
-        room.deck = buildDeck(); room.discard = []; room.dealer = -1; room.round = 0;
-        room.players.forEach(p => { p.total = 0; }); room.winner = null;
-        startRound(room); broadcast(room);
+        startGame(room); broadcast(room);
       }
       break;
     case 'next':
       if (room.phase === 'roundEnd') { if (!purgeRemoved(room)) startRound(room); broadcast(room); }
       break;
     case 'again':
-      if (room.phase === 'gameEnd' && isHost) {
-        purgeRemoved(room); room.phase = 'lobby'; room.winner = null; room.log = [];
-        room.players.forEach(p => { p.total = 0; p.nums = []; p.mods = []; p.sc = false; p.status = 'out'; });
+      if (room.phase === 'gameEnd' && isHost) {   // لعبة جديدة بنفس اللاعبين مباشرةً
+        prepareNext(room);
+        if (room.players.length >= 2) { room.log = []; startGame(room); } else toLobby(room);
         broadcast(room);
       }
       break;
+    case 'tolobby':
+      if (room.phase === 'gameEnd' && isHost) { prepareNext(room); toLobby(room); broadcast(room); }
+      break;
+    case 'lock':
+      if (isHost) { room.locked = !!m.on; broadcast(room); }
+      break;
+    case 'specvoice': {   // المضيف يسمح/يمنع استماع المشاهدين (id = 'all' للجميع)
+      if (!isHost) break;
+      const on = !!m.on;
+      const list = m.id === 'all' ? room.specs : room.specs.filter(x => x.id === m.id);
+      if (m.id === 'all') room.specAllow = on;
+      for (const x of list) { x.allowVoice = on; if (!on) x.voice = false; }
+      broadcast(room); break;
+    }
+    case 'kickspec': {
+      const sp = isHost && room.specs.find(x => x.id === m.id);
+      if (sp) { if (sp.ws) { send(sp.ws, { t: 'kicked' }); } dropSpec(room, sp); broadcast(room); }
+      break;
+    }
     case 'hit': case 'stay':
       if (room.phase === 'playing' && !room.pending && room.players[room.turn].id === me.id && me.status === 'active')
         (m.t === 'hit' ? actHit : actStay)(room, me);
@@ -427,6 +537,10 @@ function onMessage(ws, raw) {
       const t = byId(room, m.to);
       const data = validRtc(m.data);
       if (data && t && t.ws && !t.removed && me.voice && t.voice) send(t.ws, { t: 'rtc', from: me.id, data });
+      else if (data && !t) {
+        const sp = room.specs.find(x => x.id === m.to);
+        if (sp && sp.ws && sp.connected && sp.voice && sp.allowVoice !== false && me.voice) send(sp.ws, { t: 'rtc', from: me.id, data });
+      }
       break;
     }
     case 'leave': leave(ws, room, me); break;
@@ -435,8 +549,8 @@ function onMessage(ws, raw) {
 
 function leave(ws, room, me, quiet = false) {
   sessions.delete(me.token); ws.ctx = null; me.voice = false;
-  if (room.phase === 'lobby') room.players.splice(room.players.indexOf(me), 1);
-  else { me.bot = true; me.connected = false; me.name += ' (آلي)'; }
+  if (room.phase === 'lobby') { room.players.splice(room.players.indexOf(me), 1); if (humans(room).length) promoteSpecs(room); }
+  else { me.wasHuman = true; me.bot = true; me.connected = false; me.name += ' (آلي)'; }
   if (!quiet) send(ws, { t: 'gone' });
   if (!humans(room).length) return destroy(room);
   checkEmpty(room);
@@ -452,6 +566,8 @@ function checkEmpty(room, immediate = true) {
 function destroy(room) {
   clearTimeout(room.timer); clearTimeout(room.cleanup);
   for (const p of room.players) sessions.delete(p.token);
+  for (const sp of room.specs) { sessions.delete(sp.token); if (sp.ws) { send(sp.ws, { t: 'gone' }); if (sp.ws.ctx && sp.ws.ctx.room === room) sp.ws.ctx = null; } }
+  room.specs = [];
   rooms.delete(room.code);
 }
 
@@ -479,6 +595,7 @@ wss.on('connection', (ws, req) => {
     try { onMessage(ws, raw.toString()); } catch (e) { console.error(e); } });
   ws.on('close', () => {
     const c = ws.ctx; if (!c) return;
+    if (c.spec) { const sp = c.room.specs.find(x => x.id === c.pid); if (sp && sp.ws === ws) { sp.connected = false; sp.voice = false; sp.discAt = Date.now(); if (rooms.has(c.room.code)) broadcast(c.room); } return; }
     const p = byId(c.room, c.pid); if (!p || p.ws !== ws) return;
     p.connected = false; p.voice = false; p.discAt = Date.now();
     setTimeout(() => { if (rooms.has(c.room.code)) broadcast(c.room); }, HOST_GRACE_MS + 500);

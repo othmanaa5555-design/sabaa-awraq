@@ -204,6 +204,32 @@ html[data-theme=ocean]{--bgimg:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%
   .crowd .bar .f7row{margin:1px 0 4px}.crowd .bar .wait{padding:4px}
   .crowd .bar .row button{padding:12px 8px;font-size:1.1rem}
 }
+
+html[data-theme=minimal]{--bgimg:#0f1115;--bar:#12151b;--bar2:#12151b;--card:#171a21;--me:#1b2030;--pill:#222733;--sheet:#171a21;--bd:#232838;--panel:#12151bcc;--acc:#e6e9f0;--accg:#e6e9f022;--btn:#7c9cff;--btn2:#5a78d6;--txt:#e6e9f0}
+/* ===== الفائز / المشاهدون / المتصدر ===== */
+.winpage{position:fixed;inset:0;z-index:8;overflow-y:auto;padding:calc(18px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;background:radial-gradient(520px 520px at 50% 22%,var(--accg) 0,transparent 70%),var(--bgimg),#0a0812;color:var(--txt)}
+.winpage>*{width:100%;max-width:440px;position:relative}
+.winpage .conf{position:fixed;inset:0;max-width:none;pointer-events:none;overflow:hidden}
+.winpage .conf i{position:absolute;top:-20px;width:8px;height:13px;border-radius:2px;opacity:.9;animation:fall 4s linear infinite}
+@keyframes fall{to{transform:translateY(105vh) rotate(540deg)}}
+.winpage .hero{text-align:center;margin-top:36px}.winpage .tr{font-size:84px;filter:drop-shadow(0 6px 18px #0008)}
+.winpage .subw{color:var(--acc);font-weight:800}.winpage .winn{font-size:2.8rem;font-weight:900;margin:6px 0;line-height:1.2}.winpage .pts{opacity:.9}.winpage .pts b{color:var(--acc);font-size:2.2rem}
+.winpage .lst{margin-top:20px;background:var(--card);border:1px solid var(--bd);border-radius:18px;padding:2px 14px}
+.winpage .rw{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--bd)}.winpage .rw:last-child{border:0}.winpage .rw.w{color:var(--acc);font-weight:800}
+.winpage .md{width:28px;text-align:center}.winpage .rw .nm{flex:1}
+.winpage .btns{margin-top:22px;display:flex;flex-direction:column;gap:10px}
+small.wn{color:var(--acc);font-weight:700;font-size:.78em}
+.tag.crown{background:#4a3c14;color:#ffd978}
+.pt.lead:not(.hot){box-shadow:0 0 0 1px #ffd97866}
+.pill.leadp{background:#4a3c14;color:#ffd978;font-weight:800;max-width:42vw;overflow:hidden;text-overflow:ellipsis}
+.pill.specp{background:#1f3a52;color:#9fd4ff}
+.eye{background:#1f3a52;border-radius:12px;padding:10px 12px;font-size:.85rem;text-align:center;color:#9fd4ff;line-height:1.6}
+.note{background:#4a3c14;color:#ffd978;border-radius:12px;padding:10px;font-size:.85rem;text-align:center}
+.seatrow{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:10px 12px}.seatrow b{flex:1}.seatrow .st{font-size:.78rem;opacity:.75}.seatrow .btn{padding:8px 14px;font-size:.9rem;box-shadow:none;flex:none}
+.lockb.on{background:#7c2d12}
+.swt{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--pill);border-radius:14px;padding:12px 14px;font-size:.95rem;text-align:right;box-shadow:none}
+.swt .tg{width:44px;height:26px;border-radius:99px;background:#475569;position:relative;flex:none;transition:background .2s}.swt .tg:after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:inset-inline-start .2s}
+.swt.on .tg{background:#d97706}.swt.on .tg:after{inset-inline-start:21px}
 </style>
 </head>
 <body>
@@ -215,7 +241,7 @@ const $app = document.getElementById('app');
 const ACTION_AR = { freeze: 'تجميد 🧊', flip3: 'اسحب ثلاثاً 🃏', sc: 'فرصة ثانية 🛡️' };
 const STATUS_AR = { busted: '💥 خسر', stayed: '✋ توقف', frozen: '🧊 مجمّد' };
 let ws, S = null, token = localStorage.f7token || '', errMsg = '', prevCount = {}, lastRound = 0;
-let lastEv = null, fx = null, menuOpen = null, logSeen = 0;
+let lastEv = null, fx = null, menuOpen = null, logSeen = 0, offer = null;
 const logCls = l => /^—/.test(l) ? 'rd' : /💥/.test(l) ? 'bust' : /🎉/.test(l) ? 'win' : /🧊|🃏|🛡️/.test(l) ? 'act' : /🚫|👑|🔀/.test(l) ? 'sys' : '';
 function logModal() {
   const L = S.log.slice().reverse();
@@ -239,12 +265,13 @@ function connect() {
   ws.onopen = () => { errMsg = ''; if (token) send({ t: 'rejoin', token }); else if (!S) render(); };
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
-    if (m.t === 'joined') { token = m.token; localStorage.f7token = token; history.replaceState(null, '', '?room=' + m.code); }
+    if (m.t === 'joined') { offer = null; token = m.token; localStorage.f7token = token; history.replaceState(null, '', '?room=' + m.code); }
     else if (m.t === 'state') { onState(m.s); }
     else if (m.t === 'rtc') { onRtc(m); }
-    else if (m.t === 'gone') { S = null; lastEv = null; menuOpen = null; renaming = false; voiceLeave(true); token = ''; localStorage.removeItem('f7token'); history.replaceState(null, '', location.pathname); render(); }
-    else if (m.t === 'kicked') { S = null; lastEv = null; menuOpen = null; renaming = false; voiceLeave(true); token = ''; localStorage.removeItem('f7token'); history.replaceState(null, '', location.pathname); errMsg = '🚫 طردك المضيف من الغرفة'; render(); }
+    else if (m.t === 'gone') { offer = null; S = null; lastEv = null; menuOpen = null; renaming = false; voiceLeave(true); token = ''; localStorage.removeItem('f7token'); history.replaceState(null, '', location.pathname); render(); }
+    else if (m.t === 'kicked') { offer = null; S = null; lastEv = null; menuOpen = null; renaming = false; voiceLeave(true); token = ''; localStorage.removeItem('f7token'); history.replaceState(null, '', location.pathname); errMsg = '🚫 طردك المضيف من الغرفة'; render(); }
     else if (m.t === 'err') { errMsg = m.m; render(); }
+    else if (m.t === 'offer') { offer = m; errMsg = ''; render(); }
   };
   ws.onclose = () => setTimeout(connect, 1500);
 }
@@ -267,7 +294,7 @@ function onState(s) {
 const bq = []; let bbusy = false;
 function queueBanner(ev) { bq.push(ev); if (!bbusy) nextBanner(); }
 function nextBanner() {
-  const ev = bq.shift(); if (!ev) { bbusy = false; return; }
+  const ev = bq.shift(); if (!ev || !S) { bq.length = 0; bbusy = false; return; }
   bbusy = true;
   const me = S.you, A = pname(ev.actor), T = ev.target ? pname(ev.target) : '';
   const toMe = ev.target === me && ev.actor !== me, self = ev.target === me && ev.actor === me;
@@ -299,6 +326,10 @@ const V = { on: false, muted: false, stream: null, pcs: {}, ctx: null, an: {} };
 const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] };
 function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 3000); }
 async function voiceJoin() {
+  if (S && S.spectator) {
+    V.ctx = ac(); V.on = true; V.listen = true; V.stream = null;
+    send({ t: 'voice', on: true }); sfx('blip'); voiceSync(); render(); return;
+  }
   if (!navigator.mediaDevices?.getUserMedia) return toast('المتصفح لا يدعم الصوت (يلزم اتصال HTTPS)');
   try { V.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
   catch { return toast('تعذّر الوصول إلى الميكروفون — اسمح به من إعدادات المتصفح'); }
@@ -310,7 +341,7 @@ async function voiceJoin() {
 }
 function voiceLeave(silent) {
   if (!V.on) return;
-  V.on = false; V.stream?.getTracks().forEach(t => t.stop()); V.stream = null;
+  V.on = false; V.listen = false; V.stream?.getTracks().forEach(t => t.stop()); V.stream = null;
   for (const id in V.pcs) closePC(id);
   V.an = {};
   if (!silent) { send({ t: 'voice', on: false }); render(); }
@@ -322,12 +353,16 @@ function voiceMute() {
 }
 function voiceSync() {
   if (!V.on || !S) return;
-  for (const p of S.players) if (p.id !== S.you && p.voice && !V.pcs[p.id]) makePC(p.id, S.you < p.id);
-  for (const id in V.pcs) if (!S.players.some(p => p.id === id && p.voice)) closePC(id);
+  if (S.spectator) { const mine = S.specs.find(x => x.id === S.you); if (!mine || mine.allow === false) { voiceLeave(true); render(); return; } }
+  const peers = S.players.filter(p => p.id !== S.you && p.voice).map(p => p.id);
+  const specIds = new Set();
+  if (!S.spectator) for (const x of S.specs) if (x.voice && x.allow !== false) { peers.push(x.id); specIds.add(x.id); }
+  for (const id of peers) if (!V.pcs[id]) makePC(id, S.spectator ? false : specIds.has(id) ? true : S.you < id);
+  for (const id in V.pcs) if (!peers.includes(id)) closePC(id);
 }
 function makePC(id, initiator) {
   const pc = new RTCPeerConnection(ICE); V.pcs[id] = pc; pc._q = [];
-  V.stream.getTracks().forEach(t => pc.addTrack(t, V.stream));
+  V.stream?.getTracks().forEach(t => pc.addTrack(t, V.stream));
   pc.onicecandidate = e => e.candidate && send({ t: 'rtc', to: id, data: { c: e.candidate } });
   pc.ontrack = e => {
     let a = document.getElementById('a_' + id);
@@ -347,7 +382,7 @@ function closePC(id) {
   document.getElementById('a_' + id)?.remove();
 }
 async function onRtc(m) {
-  if (!V.on || !S || !S.players.some(p => p.id === m.from && p.voice && !p.removed)) return;
+  if (!V.on || !S || !(S.players.some(p => p.id === m.from && p.voice && !p.removed) || (!S.spectator && S.specs.some(x => x.id === m.from && x.voice)))) return;
   const pc = V.pcs[m.from] || makePC(m.from, false), d = m.data;
   try {
     if (d.d) {
@@ -373,6 +408,11 @@ setInterval(() => {
   }
 }, 150);
 function voiceUI() {
+  if (S && S.spectator) {   // المشاهد: استماع فقط، والمضيف يتحكم
+    const mine = S.specs.find(x => x.id === S.you);
+    if (!mine || mine.allow === false) return '<button class="vbtn" disabled title="منع المضيف الاستماع">🎧 ممنوع</button>';
+    return V.on ? '<button class="vbtn on" data-v="leave" title="إيقاف الاستماع">🎧 يستمع ⏏</button>' : '<button class="vbtn" data-v="join" title="الاستماع للمحادثة الصوتية">🎧 <span class="vl">استمع للصوت</span></button>';
+  }
   return V.on
     ? `<button class="vbtn ${V.muted ? 'muted' : 'on'}" data-v="mute" title="كتم / تشغيل الميكروفون">${V.forced ? '🔒 كتمك المضيف' : V.muted ? '🔇 مكتوم' : '🎙️ مفتوح'}</button><button class="vbtn" data-v="leave" title="مغادرة الصوت">⏏</button>`
     : `<button class="vbtn" data-v="join" title="انضم إلى المحادثة الصوتية">🎙️ <span class="vl">انضم للصوت</span></button>`;
@@ -393,6 +433,10 @@ function bindVoice() {
   const rn = document.getElementById('rn');
   if (rn) rn.onkeydown = e => { if (e.key === 'Enter') saveRn(); else if (e.key === 'Escape') { renaming = false; render(); } };
   document.querySelectorAll('[data-log]').forEach(b => b.onclick = () => { menuOpen = 'log'; render(); });
+  document.querySelectorAll('[data-lockm]').forEach(b => b.onclick = () => { S.locked = !S.locked; b.classList.toggle('on', S.locked); send({ t: 'lock', on: S.locked }); });
+  document.querySelectorAll('[data-specvm]').forEach(b => b.onclick = () => { S.specAllow = S.specAllow === false; b.classList.toggle('on', S.specAllow); S.specs.forEach(x => x.allow = S.specAllow); document.querySelectorAll('[data-specv]').forEach(v => v.textContent = S.specAllow ? '🎧 مسموح' : '🔇 ممنوع'); send({ t: 'specvoice', id: 'all', on: S.specAllow }); });
+  document.querySelectorAll('[data-specv]').forEach(b => b.onclick = () => { const x = S.specs.find(y => y.id === b.dataset.specv); if (!x) return; x.allow = x.allow === false; b.textContent = x.allow ? '🎧 مسموح' : '🔇 ممنوع'; send({ t: 'specvoice', id: x.id, on: x.allow }); });
+  document.querySelectorAll('[data-ksm]').forEach(b => b.onclick = () => { send({ t: 'kickspec', id: b.dataset.ksm }); b.closest('.pl')?.remove(); });
   document.querySelectorAll('[data-menu]').forEach(b => b.onclick = () => { menuOpen = 'menu'; render(); });
   document.querySelectorAll('[data-exit]').forEach(b => b.onclick = () => { menuOpen = 'confirm'; render(); });
   document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { menuOpen = null; render(); });
@@ -497,13 +541,14 @@ function sfxEvent(ev, toMe) {
 function render() {
   if (renaming && S && S.phase === 'lobby' && document.getElementById('rn')) return;   // لا نمسح ما يكتبه اللاعب
   if (!S) {
-    if (document.getElementById('name')) { const e = document.querySelector('.err'); if (e) e.textContent = errMsg; return; }   // لا نمسح ما يكتبه اللاعب
+    if (!offer && document.getElementById('name')) { const e = document.querySelector('.err'); if (e) e.textContent = errMsg; return; }   // لا نمسح ما يكتبه اللاعب
     home();
   } else if (S.phase === 'lobby') lobby(); else game();
   bindVoice(); applyFx();
 }
 
 function home() {
+  if (offer) return offerScreen();
   const code = new URLSearchParams(location.search).get('room') || '';
   $app.innerHTML = `<div class="center"><div class="panel">
     <h1>سبع <b>ورقات</b></h1><div class="sub">لعبة ورق جماعية أونلاين مع محادثة صوتية</div>
@@ -521,11 +566,35 @@ function home() {
 }
 
 let renaming = false;
-function nameCell(p) {
-  if (p.id !== S.you) return `<span class="nm">${esc(p.name)}</span>`;
-  if (renaming) return `<input id="rn" class="rn" maxlength="14" value="${esc(p.name)}"><button class="x ok" data-rn-save title="حفظ">✔</button><button class="x" data-rn-cancel title="إلغاء">✖</button>`;
-  return `<span class="nm">${esc(p.name)} (أنت)</span><button class="x" data-rn-edit title="تعديل الاسم">✏️</button>`;
+const wb = p => p.wins ? ` <small class="wn">🏆${p.wins}</small>` : '';
+const leadInfo = () => {
+  if (!S || S.phase === 'lobby') return null;
+  const top = Math.max(0, ...S.players.map(p => p.total)); if (!top) return null;
+  const ids = S.players.filter(p => p.total === top).map(p => p.id);
+  return { ids, top, names: S.players.filter(p => ids.includes(p.id)).map(p => p.name) };
+};
+function offerScreen() {
+  const o = offer, seats = o.seats || [];
+  $app.innerHTML = `<div class="center"><div class="panel">
+    <h2 style="margin:0;text-align:center">اللعبة جارية 🎴</h2><div class="sub">الغرفة <b style="direction:ltr;display:inline-block">${esc(o.code)}</b></div>
+    ${seats.length ? `<div class="note">يمكنك أخذ مقعد لاعب غادر وإكمال لعبه بنقاطه وبطاقاته</div>
+      ${seats.map(x => `<div class="seatrow"><b>${esc(x.name)}</b><span class="st"><bdi>∑ ${x.total}</bdi><br>${x.busted ? 'خسر 💥' : x.cards + ' بطاقات'}</span><button class="btn" data-take="${x.id}">خذ المقعد</button></div>`).join('')}`
+      : '<div class="sub">لا توجد مقاعد فارغة الآن</div>'}
+    <div class="eye">👁 المشاهدة: تتابع اللعبة، وتنضم لاعباً تلقائياً عند بدء لعبة جديدة أو عودة الغرفة إلى اللوبي</div>
+    <button class="btn ${seats.length ? 'alt' : ''}" id="spec">👁 ادخل كمشاهد</button>
+    <button class="btn alt" id="oback">رجوع</button><div class="err">${esc(errMsg)}</div></div></div>`;
+  $app.querySelectorAll('[data-take]').forEach(b => b.onclick = () => send({ t: 'take', code: o.code, seat: b.dataset.take, name: o.name }));
+  document.getElementById('spec').onclick = () => send({ t: 'spectate', code: o.code, name: o.name });
+  document.getElementById('oback').onclick = () => { offer = null; errMsg = ''; render(); };
 }
+function nameCell(p) {
+  if (p.id !== S.you) return `<span class="nm">${esc(p.name)}${wb(p)}</span>`;
+  if (renaming) return `<input id="rn" class="rn" maxlength="14" value="${esc(p.name)}"><button class="x ok" data-rn-save title="حفظ">✔</button><button class="x" data-rn-cancel title="إلغاء">✖</button>`;
+  return `<span class="nm">${esc(p.name)} (أنت)${wb(p)}</span><button class="x" data-rn-edit title="تعديل الاسم">✏️</button>`;
+}
+const lobbyExtra = host => (S.specs.length ? `<div class="sub" style="margin:0">👁 المشاهدون (${S.specs.length})</div><div class="plist">${S.specs.map(x => `<div class="pl"><span class="nm">👁 ${esc(x.name)}${x.voice ? ' 🎧' : ''}</span>${host ? `<button class="x" data-sv="${x.id}" title="السماح/منع الاستماع">${x.allow === false ? '🔇' : '🎧'}</button><button class="x" data-ks="${x.id}" title="طرد">🚫</button>` : ''}</div>`).join('')}</div>` : '')
+  + (host ? `<button class="btn alt lockb ${S.locked ? 'on' : ''}" data-lock>${S.locked ? '🔒 الغرفة مقفلة — اضغط للفتح' : '🔓 قفل الغرفة'}</button>` : '')
+  + (S.spectator ? '<div class="eye">👁 أنت مشاهد وستنضم لاعباً عند توفّر مقعد أو بدء لعبة جديدة</div>' : '');
 function lobby() {
   const me = S.you === S.hostId;
   $app.innerHTML = `<div class="center"><div class="panel">
@@ -536,6 +605,7 @@ function lobby() {
       ${hostMuteBtn(p)}<small>${p.forced ? '🔒 ' : p.voice ? (p.muted ? '🔇 ' : '🎙️ ') : ''}${p.bot ? '🤖 آلي' : p.id === S.hostId ? '👑 المضيف' : p.connected ? '' : 'غير متصل'}</small>
       ${me && p.id !== S.you && !p.bot && p.connected ? `<button class="x give" data-give="${p.id}" title="نقل الإدارة إليه">👑</button>` : ''}
       ${me && p.id !== S.you ? `<button class="x" data-k="${p.id}" title="طرد">✕</button>` : ''}</div>`).join('')}</div>
+    ${lobbyExtra(me)}
     ${me ? `<div class="row"><button class="btn alt" id="bot" ${S.players.length >= 8 ? 'disabled' : ''}>+ لاعب آلي</button>
       <button class="btn go" id="start" ${S.players.length < 2 ? 'disabled' : ''}>ابدأ اللعبة</button></div>`
       : `<div class="wait">بانتظار المضيف ليبدأ اللعبة…</div>`}
@@ -547,6 +617,9 @@ function lobby() {
     else { navigator.clipboard?.writeText(url); toast('تم نسخ الرابط'); }
   };
   document.querySelectorAll('[data-k]').forEach(b => b.onclick = () => send({ t: 'kick', id: b.dataset.k }));
+  document.querySelectorAll('[data-sv]').forEach(b => b.onclick = () => { const x = S.specs.find(y => y.id === b.dataset.sv); if (x) send({ t: 'specvoice', id: x.id, on: x.allow === false }); });
+  document.querySelectorAll('[data-ks]').forEach(b => b.onclick = () => send({ t: 'kickspec', id: b.dataset.ks }));
+  document.querySelectorAll('[data-lock]').forEach(b => b.onclick = () => send({ t: 'lock', on: !S.locked }));
   document.getElementById('bot')?.addEventListener('click', () => send({ t: 'bot' }));
   document.getElementById('start')?.addEventListener('click', () => send({ t: 'start' }));
   document.getElementById('leave').onclick = () => { voiceLeave(); send({ t: 'leave' }); };
@@ -570,17 +643,19 @@ function playerHTML(p) {
   const tag = p.removed ? '<span class="tag busted">🚫 طُرد</span>' : STATUS_AR[p.status] ? `<span class="tag ${p.status}">${STATUS_AR[p.status]}</span>` : '';
   const vc = p.forced ? ' 🔒' : p.voice ? (p.muted ? ' 🔇' : ' 🎙️') : '';
   const pct = Math.min(100, Math.round(p.total / S.target * 100));
+  const lead = leadInfo();
   const live = !p.removed && (p.status === 'active' || !p.status), left = 7 - p.nums.length;
   const f7 = `<div class="f7row"><div class="f7dots">${[0, 1, 2, 3, 4, 5, 6].map(i => `<i class="${i < p.nums.length ? 'on' : ''}"></i>`).join('')}</div><span>${left <= 0 ? '🎉 Flip 7!' : left === 1 && live ? '🔥 باقي 1' : 'باقي ' + left}</span></div>`;
   return `<div class="pt ${p.id === S.you ? 'me' : ''} ${turn ? 'turn' : ''} ${live && left === 1 ? 'hot' : ''} ${live ? '' : 'off'}" data-pid="${p.id}">
-    <div class="hd"><span class="nm">${turn ? '▶ ' : ''}${esc(p.name)}${p.id === S.you ? ' (أنت)' : ''}${p.bot ? ' 🤖' : !p.connected ? ' 📴' : ''}${vc}</span>
-    ${hostMuteBtn(p)}${tag}<span class="score" title="نقاط هذه الجولة">${p.score}</span><span class="tag" title="المجموع">∑ ${p.total}</span></div>
+    <div class="hd"><span class="nm">${turn ? '▶ ' : ''}${esc(p.name)}${p.id === S.you ? ' (أنت)' : ''}${wb(p)}${p.bot ? ' 🤖' : !p.connected ? ' 📴' : ''}${vc}</span>
+    ${hostMuteBtn(p)}${lead && lead.ids.includes(p.id) ? '<span class="tag crown">👑 متصدر</span>' : ''}${tag}<span class="score" title="نقاط هذه الجولة">${p.score}</span><span class="tag" title="المجموع">∑ ${p.total}</span></div>
     ${f7}<div class="prog"><i style="width:${pct}%"></i></div>${cardsHTML(p)}</div>`;
 }
 
 function game() {
-  const me = S.players.find(p => p.id === S.you);
+  const me = S.spectator ? null : S.players.find(p => p.id === S.you);
   const others = S.players.filter(p => p.id !== S.you);
+  const lead = leadInfo();
   const myTurn = S.phase === 'playing' && S.turn === S.you && !S.pending;
   const needTarget = S.phase === 'playing' && S.pending && S.pending.actor === S.you;
   const actor = S.players.find(p => p.id === S.turn);
@@ -591,17 +666,17 @@ function game() {
   else if (S.phase === 'playing' && actor) bar = `<div class="wait">${S.pending ? `${esc(actor.name)} يختار هدف «${ACTION_AR[S.pending.card]}»…` : `دور ${esc(actor.name)}…`}</div>`;
   else bar = `<div class="wait">—</div>`;
 
-  const ranks = S.players.slice().sort((a, b) => b.total - a.total).map(p => `<div class="rank"><span>${esc(p.name)}</span><b>${p.total}</b></div>`).join('');
+  const ranks = S.players.slice().sort((a, b) => b.total - a.total).map(p => `<div class="rank"><span>${lead && lead.ids.includes(p.id) ? '👑 ' : ''}${esc(p.name)}${wb(p)}</span><b>${p.total}</b></div>`).join('');
   const logs = S.log.map(l => `<div class="ev ${logCls(l)}">${esc(l)}</div>`).join('');
   const fresh = S.log.length !== logSeen && menuOpen !== 'log';
 
   $app.innerHTML = `<div class="game"><div class="main ${others.length >= 4 ? 'crowd' : ''}">
     <div class="top"><span class="pill">الجولة ${S.round}</span><span class="pill" title="البطاقات المتبقية">🂠 ${S.deckCount}</span>
-      <span class="sp"></span>${voiceUI()}<span class="pill" id="cd"></span><span class="pill">الهدف ${S.target}</span><button class="vbtn" data-menu title="القائمة">⚙️</button></div>
+      <span class="sp"></span>${lead ? `<span class="pill leadp" title="المتصدر">👑 ${esc(lead.names[0])}${lead.names.length > 1 ? ' +' + (lead.names.length - 1) : ''} · ${lead.top}</span>` : ''}${S.spectator ? '<span class="pill specp">👁 مشاهد</span>' : ''}${voiceUI()}<span class="pill" id="cd"></span><span class="pill">الهدف ${S.target}</span><button class="vbtn" data-menu title="القائمة">⚙️</button></div>
     <div class="ticker" data-log>${S.log.slice(-3).map(l => `<div>${esc(l)}</div>`).join('')}<span class="lg ${fresh ? 'new' : ''}">السجل ▲</span></div>
     <div class="table ${others.length >= 4 ? 'compact' : ''}">${others.map(playerHTML).join('')}</div>
-    <div class="bar"><div class="info"><span>مجموعك: <b>${me.total}</b></span><span>هذه الجولة: <b class="score">${me.score}</b></span></div>
-      ${playerHTML(me)}${bar}</div></div>
+    ${me ? `<div class="bar"><div class="info"><span>مجموعك: <b>${me.total}</b></span><span>هذه الجولة: <b class="score">${me.score}</b></span></div>
+      ${playerHTML(me)}${bar}</div>` : '<div class="bar"><div class="eye">👁 أنت تشاهد الآن — تنضم لاعباً عند بدء لعبة جديدة</div></div>'}</div>
     <aside class="side">
       <div class="sbox"><h3>الترتيب</h3>${ranks}</div>
       <div class="sbox grow"><h3>سجل اللعب</h3><div class="logfull" id="logfull">${logs}</div></div>
@@ -616,7 +691,7 @@ function game() {
       return `<button class="btn ${id === S.you ? 'alt' : ''}" data-t="${id}"><span class="tn">${i + 1}. ${esc(p.name)}${id === S.you ? ' (أنت)' : ''}</span><span class="ts"><small>الجولة</small> <b>${p.score}</b><i>|</i><small>المجموع</small> <b>${p.total}</b></span></button>`; }).join('')}`,
     el => el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => send({ t: 'target', id: b.dataset.t })));
 
-  if (S.phase === 'roundEnd' || S.phase === 'gameEnd') endModal();
+  if (S.phase === 'roundEnd') endModal(); else if (S.phase === 'gameEnd') winPage();
   if (menuOpen === 'log') { logSeen = S.log.length; logModal(); } else if (menuOpen === 'menu') menuModal(); else if (menuOpen === 'confirm') confirmModal(); else if (menuOpen && menuOpen.includes(':')) actionConfirm(...menuOpen.split(':'));
   tick();
 }
@@ -629,6 +704,9 @@ function menuModal() {
     <div class="sub" style="margin:0">المؤثرات الصوتية</div>
     <button class="btn alt" data-v="snd">${SND_ICON[AU.mode]} ${AU.mode ? 'تعمل' : 'متوقفة'}</button>
     ${host && anyVoice ? '<button class="btn alt" data-hmall>🔇 كتم جميع اللاعبين</button>' : ''}
+    ${host ? `<button class="swt ${S.locked ? 'on' : ''}" data-lockm><span>🔒 قفل الغرفة (منع أي دخول جديد)</span><i class="tg"></i></button>` : ''}
+    ${host ? `<button class="swt ${S.specAllow !== false ? 'on' : ''}" data-specvm><span>🎧 السماح للمشاهدين بسماع الصوت</span><i class="tg"></i></button>` : ''}
+    ${host && S.specs.length ? `<div class="sub" style="margin:0">المشاهدون (${S.specs.length})</div><div class="plist">${S.specs.map(x => `<div class="pl" data-specrow="${x.id}"><span class="nm">👁 ${esc(x.name)}${x.voice ? ' 🎧' : ''}</span><button class="x" data-specv="${x.id}" title="السماح/منع الاستماع">${x.allow === false ? '🔇 ممنوع' : '🎧 مسموح'}</button><button class="x" data-ksm="${x.id}">🚫 طرد</button></div>`).join('')}</div>` : ''}
     ${host ? `<div class="sub" style="margin:0">إدارة اللاعبين</div><div class="plist">${S.players.filter(p => p.id !== S.you && !p.removed).map(p => `<div class="pl"><span class="nm">${esc(p.name)}${p.bot ? ' 🤖' : !p.connected ? ' 📴' : ''}</span>
       ${!p.bot && p.connected ? `<button class="x give" data-give="${p.id}" title="نقل الإدارة إليه">👑 مضيف</button>` : ''}<button class="x" data-kick="${p.id}" title="طرد">🚫 طرد</button></div>`).join('')}</div>` : ''}
     <div class="sfoot"><button class="btn danger" data-exit>🚪 خروج من اللعبة</button><button class="btn alt" data-close>إغلاق</button></div>`);
@@ -644,7 +722,7 @@ function confirmModal() {
   const others = S.players.some(p => p.id !== S.you && !p.bot && p.connected);
   const note = S.you === S.hostId && others ? '<div class="sub" style="margin:0">أنت المضيف — ستنتقل الصلاحية تلقائياً إلى لاعب آخر.</div>' : '';
   modal(`<h2>الخروج من اللعبة؟</h2>${note}
-    <div class="sub" style="margin:0">${S.phase === 'lobby' ? 'ستغادر الغرفة.' : 'سيلعب مكانك لاعب آلي حتى نهاية اللعبة.'}</div>
+    <div class="sub" style="margin:0">${S.spectator || S.phase === 'lobby' ? 'ستغادر الغرفة.' : 'سيلعب مكانك لاعب آلي حتى نهاية اللعبة، ويمكن لغيرك أخذ مقعدك.'}</div>
     <button class="btn danger" data-yes>نعم، اخرج</button><button class="btn alt" data-close>البقاء</button>`);
 }
 function modal(html, bind) {
@@ -654,6 +732,22 @@ function modal(html, bind) {
   bind && bind(d);
 }
 
+function winPage() {
+  const w = S.players.find(p => p.id === S.winner); if (!w) return;
+  const host = S.you === S.hostId;
+  const rows = S.players.slice().sort((a, b) => b.total - a.total).map((p, i) => `<div class="rw ${p.id === S.winner ? 'w' : ''}"><span class="md">${['🥇', '🥈', '🥉'][i] || i + 1}</span><span class="nm">${esc(p.name)}${p.id === S.you ? ' (أنت)' : ''}${wb(p)}</span><b>${p.total}</b></div>`).join('');
+  const conf = Array.from({ length: 26 }, (_, i) => `<i style="left:${(i * 37) % 100}%;background:${['#ffd24a', '#ff6b6b', '#6fe0d2', '#c9bdff'][i % 4]};animation-delay:${(i % 9) * .25}s;animation-duration:${3 + (i % 5) * .6}s"></i>`).join('');
+  const d = document.createElement('div'); d.className = 'winpage';
+  d.innerHTML = `<div class="conf">${conf}</div>
+    <div class="hero"><div class="tr">🏆</div><div class="subw">الفائز بعد ${S.round} ${S.round === 1 ? 'جولة' : 'جولات'}</div><div class="winn">${esc(w.name)}${wb(w)}</div><div class="pts"><b>${w.total}</b> نقطة</div></div>
+    <div class="lst">${rows}</div>
+    <div class="btns">${host ? '<button class="btn go" id="again">🎴 لعبة جديدة · نفس اللاعبين</button><button class="btn alt" id="tolobby">↩️ العودة إلى اللوبي</button>' : '<div class="wait">بانتظار المضيف…</div>'}
+      <button class="btn danger" data-exit>🚪 خروج</button></div>`;
+  $app.appendChild(d);
+  d.querySelector('#again')?.addEventListener('click', () => send({ t: 'again' }));
+  d.querySelector('#tolobby')?.addEventListener('click', () => send({ t: 'tolobby' }));
+  d.querySelector('[data-exit]').onclick = () => { menuOpen = 'confirm'; render(); };
+}
 function endModal() {
   const lr = S.lastRound; if (!lr) return;
   const by = id => S.players.find(p => p.id === id);
@@ -666,7 +760,7 @@ function endModal() {
   const head = S.phase === 'gameEnd' ? `<h2>🏆 الفائز: ${esc(by(S.winner).name)}</h2>` : `<h2>نهاية الجولة ${S.round}</h2>`;
   const btn = S.phase === 'gameEnd'
     ? (S.you === S.hostId ? `<button class="btn go" id="again">لعبة جديدة</button>` : `<div class="wait">بانتظار المضيف…</div>`)
-    : `<button class="btn go" id="next">الجولة التالية</button>`;
+    : S.spectator ? `<div class="wait">بانتظار اللاعبين…</div>` : `<button class="btn go" id="next">الجولة التالية</button>`;
   modal(`${head}<div class="sub" style="margin:0">${why}</div>
     <table><tr><th>اللاعب</th><th>الجولة</th><th>المجموع</th></tr>${rows}</table>${btn}`,
     el => { el.querySelector('#next')?.addEventListener('click', () => send({ t: 'next' }));
@@ -686,7 +780,7 @@ setInterval(tick, 500);
 /* اختصارات لوحة المفاتيح */
 addEventListener('keydown', e => { if (e.key === 'Escape' && menuOpen) { menuOpen = null; render(); } });
 addEventListener('keydown', e => {
-  if (!S || S.phase === 'lobby' || menuOpen || /INPUT|TEXTAREA/.test(document.activeElement?.tagName) || e.ctrlKey || e.metaKey) return;
+  if (!S || S.spectator || S.phase === 'lobby' || menuOpen || /INPUT|TEXTAREA/.test(document.activeElement?.tagName) || e.ctrlKey || e.metaKey) return;
   const k = e.key.toLowerCase();
   if (S.phase === 'roundEnd' && (k === 'enter' || k === ' ')) { e.preventDefault(); return send({ t: 'next' }); }
   if (S.phase !== 'playing') return;
