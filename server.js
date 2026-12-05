@@ -50,6 +50,7 @@ const sessions = new Map(); // token -> { room, pid }
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const uid = () => crypto.randomBytes(6).toString('hex');
 const ACTION_AR = { freeze: 'تجميد', flip3: 'اسحب ثلاثاً', sc: 'فرصة ثانية' };
+const ACTION_EN = { freeze: 'Freeze', flip3: 'Flip Three', sc: 'Second Chance' };
 
 function buildDeck() {
   const d = [{ k: 'n', v: 0 }];
@@ -58,7 +59,7 @@ function buildDeck() {
   for (const a of ['freeze', 'flip3', 'sc']) for (let i = 0; i < 3; i++) d.push({ k: 'a', v: a });
   return shuffle(d); // 94 بطاقة
 }
-const cardName = c => c.k === 'n' ? String(c.v) : c.k === 'm' ? (c.v === 'x2' ? '×2' : '+' + c.v) : ACTION_AR[c.v];
+const cardName = (c, en) => c.k === 'n' ? String(c.v) : c.k === 'm' ? (c.v === 'x2' ? '×2' : '+' + c.v) : (en ? ACTION_EN : ACTION_AR)[c.v];
 
 function genCode() {
   const L = 'ABCDEFGHJKMNPQRSTUVWXYZ';
@@ -82,7 +83,7 @@ function makeRoom() {
     code, players: [], phase: 'lobby', stage: 'deal', deck: [], discard: [],
     turn: 0, dealer: -1, round: 0, pending: null, queue: [], over: null, flipper: null,
     hostId: null, log: [], events: [], evId: 0, timer: null, deadline: null, lastRound: null, winner: null, cleanup: null,
-    specs: [], locked: false, specAllow: true,
+    specs: [], locked: false, specAllow: true, target: TARGET, turnMs: HUMAN_TURN_MS, chatOn: true, chat: [],
   };
   rooms.set(room.code, room);
   return room;
@@ -96,7 +97,7 @@ function hostOf(room) {
   const n = humans(room).find(p => p.connected);
   if (n) {
     if (room.hostId !== n.id) {
-      if (room.hostId) { log(room, `👑 ${n.name} أصبح المضيف`); emit(room, { k: 'host', actor: n.id }); }
+      if (room.hostId) { log(room, `👑 ${n.name} أصبح المضيف`, `👑 ${n.name} is now the host`); emit(room, { k: 'host', actor: n.id }); }
       room.hostId = n.id;
     }
     return n;
@@ -105,10 +106,12 @@ function hostOf(room) {
 }
 const isAuto = p => p.bot || !p.connected;
 const emit = (room, ev) => { room.events.push({ id: ++room.evId, ...ev }); if (room.events.length > 12) room.events.shift(); };
-const log = (room, m) => { room.log.push(m); if (room.log.length > 30) room.log.shift(); };
+const log = (room, ar, en) => { room.log.push([ar, en || ar]); if (room.log.length > 30) room.log.shift(); };
+const isEn = x => !!(x && x.ws && x.ws.lang === 'en');
 
+const newSt = () => ({ busts: 0, flip7s: 0, freezes: 0, best: 0 });
 function addPlayer(room, name, bot = false) {
-  const p = { id: uid(), token: uid() + uid(), name, bot, ws: null, connected: !bot, total: 0, wins: 0, wasHuman: false, nums: [], mods: [], sc: false, status: 'out', voice: false, muted: false, forced: false };
+  const p = { id: uid(), token: uid() + uid(), name, bot, ws: null, connected: !bot, total: 0, wins: 0, wasHuman: false, nums: [], mods: [], sc: false, status: 'out', voice: false, muted: false, forced: false, st: newSt(), lastReact: 0, lastChat: 0 };
   room.players.push(p);
   if (!bot) sessions.set(p.token, { room, pid: p.id });
   return p;
@@ -117,7 +120,7 @@ function addPlayer(room, name, bot = false) {
 function publicState(room, me) {
   const actor = room.phase === 'playing' ? (room.pending ? byId(room, room.pending.actor) : room.players[room.turn]) : null;
   return {
-    code: room.code, phase: room.phase, round: room.round, target: TARGET,
+    code: room.code, phase: room.phase, round: room.round, target: room.target, turnMs: room.turnMs, chatOn: room.chatOn,
     you: me.id, spectator: !!me.spec, locked: room.locked, hostId: hostOf(room)?.id,
     specAllow: room.specAllow,
     specs: room.specs.filter(x => x.connected).map(x => ({ id: x.id, name: x.name, voice: !!x.voice, allow: x.allowVoice !== false })), turn: actor?.id || null,
@@ -125,9 +128,9 @@ function publicState(room, me) {
     pending: room.pending, deadline: room.deadline, winner: room.winner,
     players: room.players.map(p => ({
       id: p.id, name: p.name, bot: p.bot, connected: p.connected, total: p.total, wins: p.wins || 0,
-      nums: p.nums, mods: p.mods, sc: p.sc, status: p.status, score: roundScore(p), voice: p.voice, muted: p.muted, forced: p.forced, removed: !!p.removed,
+      nums: p.nums, mods: p.mods, sc: p.sc, status: p.status, score: roundScore(p), voice: p.voice, muted: p.muted, forced: p.forced, removed: !!p.removed, st: room.phase === 'gameEnd' ? p.st : undefined,
     })),
-    log: room.log.slice(-30), events: room.events.slice(-8), lastRound: room.lastRound,
+    log: room.log.slice(-30).map(l => l[isEn(me) ? 1 : 0]), events: room.events.slice(-8), lastRound: room.lastRound,
   };
 }
 function broadcast(room) {
@@ -137,7 +140,7 @@ function broadcast(room) {
 
 /* ---------- منطق اللعبة ---------- */
 function draw(room) {
-  if (!room.deck.length && room.discard.length) { room.deck = shuffle(room.discard); room.discard = []; log(room, '🔀 أُعيد خلط المكدس'); }
+  if (!room.deck.length && room.discard.length) { room.deck = shuffle(room.discard); room.discard = []; log(room, '🔀 أُعيد خلط المكدس', '🔀 Deck reshuffled'); }
   return room.deck.pop() || null;
 }
 
@@ -153,16 +156,16 @@ function applyCard(room, p, c) {
     if (p.nums.includes(c.v)) {
       if (p.sc) {
         p.sc = false; room.discard.push({ k: 'a', v: 'sc' }, c);
-        log(room, `🛡️ ${p.name} سحب ${c.v} مكرراً لكن «فرصة ثانية» أنقذته`); emit(room, { k: 'scsave', actor: p.id });
+        log(room, `🛡️ ${p.name} سحب ${c.v} مكرراً لكن «فرصة ثانية» أنقذته`, `🛡️ ${p.name} drew a duplicate ${c.v} but Second Chance saved them`); emit(room, { k: 'scsave', actor: p.id });
       } else {
-        log(room, `💥 ${p.name} سحب ${c.v} مكرراً وخسر الجولة`); emit(room, { k: 'bust', actor: p.id });
+        log(room, `💥 ${p.name} سحب ${c.v} مكرراً وخسر الجولة`, `💥 ${p.name} drew a duplicate ${c.v} and busted`); emit(room, { k: 'bust', actor: p.id }); p.st.busts++;
         room.discard.push(c);
         discardHand(room, p);
         p.status = 'busted';
       }
     } else {
       p.nums.push(c.v);
-      if (p.nums.length >= 7) { room.over = 'flip7'; room.flipper = p.id; log(room, `🎉 ${p.name} حقق Flip 7!`); emit(room, { k: 'flip7', actor: p.id }); }
+      if (p.nums.length >= 7) { room.over = 'flip7'; room.flipper = p.id; log(room, `🎉 ${p.name} حقق Flip 7!`, `🎉 ${p.name} got Flip 7!`); emit(room, { k: 'flip7', actor: p.id }); p.st.flip7s++; }
     }
   } else if (c.k === 'm') {
     p.mods.push(c.v);
@@ -170,7 +173,7 @@ function applyCard(room, p, c) {
     if (!p.sc) p.sc = true;
     else {
       const other = room.players.find(q => q.id !== p.id && q.status === 'active' && !q.sc);
-      if (other) { other.sc = true; log(room, `🛡️ ${p.name} أعطى «فرصة ثانية» إلى ${other.name}`); emit(room, { k: 'scgive', actor: p.id, target: other.id }); }
+      if (other) { other.sc = true; log(room, `🛡️ ${p.name} أعطى «فرصة ثانية» إلى ${other.name}`, `🛡️ ${p.name} gave Second Chance to ${other.name}`); emit(room, { k: 'scgive', actor: p.id, target: other.id }); }
       else room.discard.push(c);
     }
   } else {
@@ -181,7 +184,7 @@ function applyCard(room, p, c) {
 function drawFor(room, p) {
   const c = draw(room);
   if (!c) { room.over = 'nodeck'; return false; }
-  log(room, `${p.name} سحب ${cardName(c)}`);
+  log(room, `${p.name} سحب ${cardName(c)}`, `${p.name} drew ${cardName(c, true)}`);
   applyCard(room, p, c);
   return true;
 }
@@ -190,10 +193,10 @@ function resolveAction(room, card, target, actorId) {
   room.discard.push({ k: 'a', v: card });
   emit(room, { k: card, actor: actorId, target: target.id });
   if (card === 'freeze') {
-    target.status = 'frozen';
-    log(room, `🧊 ${target.name} تم تجميده وحفظ نقاطه`);
+    target.status = 'frozen'; if (target.id !== actorId) { const a = byId(room, actorId); if (a) a.st.freezes++; }
+    log(room, `🧊 ${target.name} تم تجميده وحفظ نقاطه`, `🧊 ${target.name} was frozen and banked their points`);
   } else {
-    log(room, `🃏 ${target.name} يسحب ثلاث بطاقات`);
+    log(room, `🃏 ${target.name} يسحب ثلاث بطاقات`, `🃏 ${target.name} draws three cards`);
     for (let i = 0; i < 3; i++) {
       if (target.status !== 'active' || room.over) break;
       if (!drawFor(room, target)) break;
@@ -243,7 +246,7 @@ function purgeRemoved(room) {
 }
 function startGame(room) {
   room.deck = buildDeck(); room.discard = []; room.dealer = -1; room.round = 0;
-  room.players.forEach(p => { p.total = 0; }); room.winner = null;
+  room.players.forEach(p => { p.total = 0; p.st = newSt(); }); room.winner = null;
   startRound(room);
 }
 // تجهيز لعبة/لوبي جديد: إزالة المطرودين ومقاعد من غادر، ثم ضم المشاهدين
@@ -265,7 +268,7 @@ function startRound(room) {
   if (room.deck.length < 20 && room.discard.length) { room.deck = shuffle(room.deck.concat(room.discard)); room.discard = []; }
   room.dealer = (room.dealer + 1) % room.players.length;
   for (const p of room.players) p.status = 'active';
-  log(room, `— الجولة ${room.round} —`);
+  log(room, `— الجولة ${room.round} —`, `— Round ${room.round} —`);
   const n = room.players.length;
   for (let i = 1; i <= n && !room.over; i++) {
     const p = room.players[(room.dealer + i) % n];
@@ -278,20 +281,20 @@ function endRound(room) {
   clearTimeout(room.timer); room.timer = null; room.deadline = null; room.pending = null;
   const scores = room.players.map(p => {
     const s = roundScore(p);
-    p.total += s;
+    p.total += s; if (s > p.st.best) p.st.best = s;
     return { id: p.id, score: s, busted: p.status === 'busted', flip7: room.flipper === p.id };
   });
   room.lastRound = { reason: room.over || 'done', flipper: room.flipper, scores };
   const top = Math.max(...room.players.map(p => p.total));
   const leaders = room.players.filter(p => p.total === top);
-  if (top >= TARGET && leaders.length === 1) { room.phase = 'gameEnd'; room.winner = leaders[0].id; leaders[0].wins = (leaders[0].wins || 0) + 1; }
+  if (top >= room.target && leaders.length === 1) { room.phase = 'gameEnd'; room.winner = leaders[0].id; leaders[0].wins = (leaders[0].wins || 0) + 1; }
   else room.phase = 'roundEnd';
   broadcast(room);
 }
 
 /* ---------- الأوامر ---------- */
 function actHit(room, p) { drawFor(room, p); settle(room, true); broadcast(room); }
-function actStay(room, p) { p.status = 'stayed'; log(room, `✋ ${p.name} توقف`); settle(room, true); broadcast(room); }
+function actStay(room, p) { p.status = 'stayed'; log(room, `✋ ${p.name} توقف`, `✋ ${p.name} stayed`); settle(room, true); broadcast(room); }
 function actTarget(room, targetId) {
   const q = room.queue.shift();
   resolveAction(room, q.card, byId(room, targetId), q.actor);
@@ -328,13 +331,21 @@ function schedule(room) {
   clearTimeout(room.timer);
   if (room.phase !== 'playing') return;
   const actor = room.pending ? byId(room, room.pending.actor) : room.players[room.turn];
-  const delay = isAuto(actor) ? BOT_DELAY_MS : HUMAN_TURN_MS;
+  const delay = isAuto(actor) ? BOT_DELAY_MS : room.turnMs;
   room.deadline = isAuto(actor) ? null : Date.now() + delay;
   room.timer = setTimeout(() => botMove(room), delay);
 }
 
 /* ---------- الشبكة ---------- */
 const send = (ws, o) => ws.readyState === 1 && ws.bufferedAmount < MAX_BUFFERED && ws.send(JSON.stringify(o));
+const ERR = {
+  busy: ['الخادم مشغول حالياً، حاول بعد قليل', 'Server is busy, try again shortly'],
+  many: ['محاولات كثيرة، انتظر دقيقة ثم أعد المحاولة', 'Too many attempts, wait a minute and retry'],
+  nojoin: ['تعذّر الانضمام: الغرفة غير موجودة أو مقفلة', 'Could not join: room not found or locked'],
+  seat: ['المقعد لم يعد متاحاً', 'That seat is no longer available'],
+  specfull: ['امتلأت أماكن المشاهدة', 'Spectator slots are full'],
+};
+const err = (ws, k) => send(ws, { t: 'err', m: ERR[k][ws.lang === 'en' ? 1 : 0] });
 const cleanName = n => String(n || '').replace(/[<>&"']/g, '').trim().slice(0, 14) || 'لاعب';
 
 // مقبس واحد = عضوية واحدة: نفصل العضوية السابقة بهدوء قبل الربط الجديد
@@ -359,6 +370,7 @@ function attachSpec(ws, room, sp) {
   if (sp.ws && sp.ws !== ws) { try { sp.ws.close(); } catch {} }
   sp.ws = ws; sp.connected = true; sp.discAt = 0; ws.ctx = { room, pid: sp.id, spec: true };
   send(ws, { t: 'joined', token: sp.token, code: room.code });
+  send(ws, { t: 'chathist', list: room.chat.slice(-30) });
   broadcast(room);
 }
 // الانتقال من مشاهد إلى لاعب في لعبة جديدة أو اللوبي
@@ -373,7 +385,7 @@ function promoteSpecs(room) {
     send(ws, { t: 'joined', token: p.token, code: room.code });
   }
 }
-const seatOffer = room => room.players.filter(p => p.bot && !p.removed).map(p => ({ id: p.id, name: p.name.replace(/ \(آلي\)$/, ''), total: p.total, cards: p.nums.length + p.mods.length + (p.sc ? 1 : 0), busted: p.status === 'busted' }));
+const seatOffer = room => room.players.filter(p => p.bot && !p.removed).map(p => ({ id: p.id, name: p.name.replace(/ \((آلي|bot)\)$/, ''), total: p.total, cards: p.nums.length + p.mods.length + (p.sc ? 1 : 0), busted: p.status === 'busted' }));
 
 function attach(ws, room, p) {
   detach(ws, room, p.id);
@@ -381,45 +393,49 @@ function attach(ws, room, p) {
   p.ws = ws; p.connected = true; p.discAt = 0; ws.ctx = { room, pid: p.id };
   clearTimeout(room.cleanup);
   send(ws, { t: 'joined', token: p.token, code: room.code });
+  send(ws, { t: 'chathist', list: room.chat.slice(-30) });
   broadcast(room);
 }
 
 function onMessage(ws, raw) {
   let m; try { m = JSON.parse(raw); } catch { return; }
+  if (m && (m.lang === 'en' || m.lang === 'ar')) ws.lang = m.lang;
+  if (m.t === 'ping') return send(ws, { t: 'pong' });
+  if (m.t === 'lang') { if (ws.ctx) broadcast(ws.ctx.room); return; }
   if (m.t === 'create') {
-    if (rooms.size >= MAX_ROOMS) return send(ws, { t: 'err', m: 'الخادم مشغول حالياً، حاول بعد قليل' });
-    const room = makeRoom(); if (!room) return send(ws, { t: 'err', m: 'الخادم مشغول حالياً، حاول بعد قليل' });
+    if (rooms.size >= MAX_ROOMS) return err(ws, 'busy');
+    const room = makeRoom(); if (!room) return err(ws, 'busy');
     const p = addPlayer(room, cleanName(m.name)); room.hostId = p.id;
     return attach(ws, room, p);
   }
   if (m.t === 'join') {
-    if (joinBlocked(ws.ip)) return send(ws, { t: 'err', m: 'محاولات كثيرة، انتظر دقيقة ثم أعد المحاولة' });
+    if (joinBlocked(ws.ip)) return err(ws, 'many');
     const room = rooms.get(String(m.code || '').toUpperCase().trim());
     if (!room || room.locked) {
       joinFail(ws.ip);   // رسالة موحّدة: لا تكشف وجود الغرفة أو قفلها
-      return send(ws, { t: 'err', m: 'تعذّر الانضمام: الغرفة غير موجودة أو مقفلة' });
+      return err(ws, 'nojoin');
     }
     if (room.phase === 'lobby' && room.players.length < MAX_PLAYERS) return attach(ws, room, addPlayer(room, cleanName(m.name)));
     joinFail(ws.ip);   // عرض: مقاعد شاغرة أو مشاهدة
     return send(ws, { t: 'offer', code: room.code, seats: room.phase === 'lobby' ? [] : seatOffer(room), name: cleanName(m.name) });
   }
   if (m.t === 'take' || m.t === 'spectate') {
-    if (joinBlocked(ws.ip)) return send(ws, { t: 'err', m: 'محاولات كثيرة، انتظر دقيقة ثم أعد المحاولة' });
+    if (joinBlocked(ws.ip)) return err(ws, 'many');
     const room = rooms.get(String(m.code || '').toUpperCase().trim());
-    if (!room || room.locked) { joinFail(ws.ip); return send(ws, { t: 'err', m: 'تعذّر الانضمام: الغرفة غير موجودة أو مقفلة' }); }
+    if (!room || room.locked) { joinFail(ws.ip); return err(ws, 'nojoin'); }
     if (m.t === 'take') {
       const p = room.phase !== 'lobby' && byId(room, m.seat);
-      if (!p || !p.bot || p.removed) return send(ws, { t: 'err', m: 'المقعد لم يعد متاحاً' });
+      if (!p || !p.bot || p.removed) return err(ws, 'seat');
       p.bot = false; p.wasHuman = false; p.name = cleanName(m.name); p.wins = 0; p.token = uid() + uid();
       p.connected = true; p.voice = false; p.muted = false; p.forced = false;
       sessions.set(p.token, { room, pid: p.id });
-      log(room, `👤 ${p.name} أخذ مقعداً وأكمل اللعب`);
+      log(room, `👤 ${p.name} أخذ مقعداً وأكمل اللعب`, `👤 ${p.name} took a seat and kept playing`);
       attach(ws, room, p);
       if (room.phase === 'playing') schedule(room);
       return;
     }
     pruneSpecs(room);
-    if (room.specs.filter(x => x.connected).length >= MAX_SPECS) return send(ws, { t: 'err', m: 'امتلأت أماكن المشاهدة' });
+    if (room.specs.filter(x => x.connected).length >= MAX_SPECS) return err(ws, 'specfull');
     const sp = { id: uid(), token: uid() + uid(), name: cleanName(m.name), spec: true, ws: null, connected: true, discAt: 0, voice: false, allowVoice: room.specAllow };
     room.specs.push(sp); sessions.set(sp.token, { room, pid: sp.id, spec: true });
     return attachSpec(ws, room, sp);
@@ -439,6 +455,7 @@ function onMessage(ws, raw) {
     const sp = ctx.room.specs.find(x => x.id === ctx.pid);
     if (!sp) return;
     if (m.t === 'leave') { dropSpec(ctx.room, sp); ws.ctx = null; send(ws, { t: 'gone' }); broadcast(ctx.room); }
+    else if (m.t === 'react' || m.t === 'chat') chatReact(ctx.room, sp, m, ws);
     else if (m.t === 'voice') { sp.voice = !!m.on && sp.allowVoice !== false; broadcast(ctx.room); }   // استماع فقط
     else if (m.t === 'rtc') {
       const data = validRtc(m.data), t = byId(ctx.room, m.to);
@@ -453,7 +470,7 @@ function onMessage(ws, raw) {
     case 'bot':
       if (room.phase === 'lobby' && isHost && room.players.length < MAX_PLAYERS) {
         const n = room.players.filter(p => p.bot).length + 1;
-        addPlayer(room, `آلي ${n}`, true); broadcast(room);
+        addPlayer(room, isEn(me) ? `Bot ${n}` : `آلي ${n}`, true); broadcast(room);
       }
       break;
     case 'kick': {
@@ -465,9 +482,9 @@ function onMessage(ws, raw) {
         sessions.delete(t.token); promoteSpecs(room); broadcast(room);
       } else {
         // أثناء اللعب: يكمل لاعب آلي الجولة الحالية، ثم يُزال من الغرفة عند بدء الجولة التالية
-        log(room, `🚫 ${t.name} طُرد من اللعبة`);
+        log(room, `🚫 ${t.name} طُرد من اللعبة`, `🚫 ${t.name} was kicked`);
         t.removed = true; t.voice = false;
-        if (!t.bot) { if (t.ws) { send(t.ws, { t: 'kicked' }); t.ws.ctx = null; t.ws = null; } sessions.delete(t.token); t.wasHuman = true; t.bot = true; t.connected = false; t.name += ' (آلي)'; }
+        if (!t.bot) { if (t.ws) { send(t.ws, { t: 'kicked' }); t.ws.ctx = null; t.ws = null; } sessions.delete(t.token); t.wasHuman = true; t.bot = true; t.connected = false; t.name += isEn(me) ? ' (bot)' : ' (آلي)'; }
         if (room.phase === 'playing') schedule(room);
         broadcast(room);
       }
@@ -477,7 +494,7 @@ function onMessage(ws, raw) {
       const t = byId(room, m.id);
       if (!isHost || !t || t.bot || t.removed || !t.connected || t.id === me.id) break;
       room.hostId = t.id;
-      log(room, `👑 ${me.name} نقل الإدارة إلى ${t.name}`); emit(room, { k: 'host', actor: t.id });
+      log(room, `👑 ${me.name} نقل الإدارة إلى ${t.name}`, `👑 ${me.name} made ${t.name} the host`); emit(room, { k: 'host', actor: t.id });
       broadcast(room); break;
     }
     case 'start':
@@ -498,6 +515,17 @@ function onMessage(ws, raw) {
     case 'tolobby':
       if (room.phase === 'gameEnd' && isHost) { prepareNext(room); toLobby(room); broadcast(room); }
       break;
+    case 'settings':   // المضيف فقط وفي اللوبي
+      if (isHost && room.phase === 'lobby') {
+        if ([100, 150, 200, 300].includes(m.target)) room.target = m.target;
+        if ([20000, 30000, 45000, 60000, 90000].includes(m.turnMs)) room.turnMs = m.turnMs;
+        broadcast(room);
+      }
+      break;
+    case 'chaton':
+      if (isHost) { room.chatOn = !!m.on; broadcast(room); }
+      break;
+    case 'react': case 'chat': chatReact(room, me, m, ws); break;
     case 'lock':
       if (isHost) { room.locked = !!m.on; broadcast(room); }
       break;
@@ -547,10 +575,30 @@ function onMessage(ws, raw) {
   }
 }
 
+const REACTS = ['👏', '😂', '😱', '😎', '🔥', '😢', '🤝', '🍀'];
+const cleanChat = t => String(t || '').replace(/[\u0000-\u001f\u007f<>&"']/g, ' ').replace(/(https?:\/\/|www\.)\S+/gi, '…').replace(/\s+/g, ' ').trim().slice(0, 80);
+function chatReact(room, who, m, ws) {   // who: لاعب أو مشاهد
+  const now = Date.now();
+  if (m.t === 'react') {
+    if (!REACTS.includes(m.e) || now - (who.lastReact || 0) < 1200) return;
+    who.lastReact = now;
+    return fanout(room, { t: 'react', from: who.id, e: m.e });
+  }
+  if (!room.chatOn || now - (who.lastChat || 0) < 900) return;
+  const text = cleanChat(m.text); if (!text) return;
+  who.lastChat = now;
+  const msg = { id: ++room.evId, from: who.id, name: who.name, spec: !!who.spec, text };
+  room.chat.push(msg); if (room.chat.length > 40) room.chat.shift();
+  fanout(room, { t: 'chat', m: msg });
+}
+function fanout(room, o) {
+  for (const p of room.players) if (!p.bot && p.ws) send(p.ws, o);
+  for (const sp of room.specs) if (sp.connected && sp.ws) send(sp.ws, o);
+}
 function leave(ws, room, me, quiet = false) {
   sessions.delete(me.token); ws.ctx = null; me.voice = false;
   if (room.phase === 'lobby') { room.players.splice(room.players.indexOf(me), 1); if (humans(room).length) promoteSpecs(room); }
-  else { me.wasHuman = true; me.bot = true; me.connected = false; me.name += ' (آلي)'; }
+  else { me.wasHuman = true; me.bot = true; me.connected = false; me.name += isEn(me) ? ' (bot)' : ' (آلي)'; }
   if (!quiet) send(ws, { t: 'gone' });
   if (!humans(room).length) return destroy(room);
   checkEmpty(room);
@@ -572,8 +620,22 @@ function destroy(room) {
 }
 
 /* ---------- HTTP + WebSocket ---------- */
+const STATIC = {   // قائمة بيضاء ثابتة للملفات (PWA)
+  '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'],
+  '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'],
+  '/icon-192.png': ['icon-192.png', 'image/png'],
+  '/icon-512.png': ['icon-512.png', 'image/png'],
+  '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png'],
+};
 const server = http.createServer((req, res) => {
-  if (req.url === '/healthz') { res.end('ok'); return; }
+  const u = String(req.url || '/').split('?')[0];
+  if (u === '/healthz') { res.end('ok'); return; }
+  const st = STATIC[u];
+  if (st) {
+    res.writeHead(200, { 'content-type': st[1], 'cache-control': 'no-cache' });
+    fs.createReadStream(path.join(__dirname, st[0])).on('error', () => res.end()).pipe(res);
+    return;
+  }
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
   fs.createReadStream(path.join(__dirname, 'index.html')).pipe(res);
 });
