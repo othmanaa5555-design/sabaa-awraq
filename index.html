@@ -142,6 +142,7 @@ html[data-theme=minimal],html[data-theme=minimal] body{background:#0f1115}
   .bar{padding:14px 18px 18px;border-top:1px solid var(--bd)}
   .bar .row{max-width:560px;width:100%;margin:0 auto}
   .modal{align-items:center}.sheet{border-radius:24px;max-width:500px;padding:26px}
+  .sh2{top:-26px;margin:-26px -26px 0;padding:20px 26px 10px;border-radius:24px 24px 0 0}.sfoot{bottom:-26px;margin:0 -26px -26px;padding:12px 26px 18px}
   h1{font-size:3.6rem}
 }
 
@@ -174,6 +175,12 @@ html[data-theme=ocean]{--bgimg:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%
 .ev.bust{background:#4a2230;color:#ffb0b0!important}.ev.win{background:#4a3c14;color:#ffd978!important}.ev.act{background:var(--pill)}.ev.sys{background:transparent;opacity:.6!important}.ev.last{outline:1px solid var(--acc)}
 .rd{text-align:center;font-size:.78rem;opacity:.6;margin:6px 0 0;display:flex;align-items:center;gap:8px;background:none!important}.rd:before,.rd:after{content:"";flex:1;height:1px;background:var(--bd)}
 .modal.logm{align-items:flex-end}
+.sh2{position:sticky;top:-20px;margin:-20px -18px 0;padding:16px 18px 10px;background:var(--sheet);display:flex;justify-content:center;align-items:center;z-index:2;border-radius:22px 22px 0 0}
+.sh2 h2{margin:0}
+.xclose{position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);padding:6px 13px;border-radius:99px;background:var(--pill);box-shadow:none;font-size:1.05rem}
+.sfoot{position:sticky;bottom:-18px;margin:0 -18px -18px;padding:10px 18px calc(14px + env(safe-area-inset-bottom));background:var(--sheet);display:flex;gap:10px;z-index:2;box-shadow:0 -8px 12px -8px #0006}
+.sfoot .btn{flex:1;padding:14px 8px}
+[data-theme=minimal] .sh2,[data-theme=minimal] .sfoot{background:#171a21}
 .swatches{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .sw{padding:10px 6px;font-size:.85rem;border-radius:12px;border:2px solid transparent;box-shadow:none;color:#fff}
 .sw.sel{border-color:#fff}
@@ -252,7 +259,7 @@ function onState(s) {
   const evs = s.events || [];
   if (lastEv === null) lastEv = evs.length ? evs[evs.length - 1].id : 0;   // لا نعيد عرض أحداث قديمة
   else for (const ev of evs) if (ev.id > lastEv) { lastEv = ev.id; queueBanner(ev); }
-  render();
+  if (!(menuOpen === 'menu' && document.querySelector('.modal .sheet'))) render();   // لا نعيد بناء القائمة أثناء تصفحها (كانت تعود لأولها)
   voiceSync();
 }
 
@@ -616,7 +623,7 @@ function game() {
 
 function menuModal() {
   const host = S.you === S.hostId, anyVoice = S.players.some(p => p.voice && !p.forced && p.id !== S.you);
-  modal(`<h2>⚙️ القائمة</h2>
+  modal(`<div class="sh2"><h2>⚙️ القائمة</h2><button class="xclose" data-close aria-label="إغلاق">✕</button></div>
     <div class="sub" style="margin:0">الخلفية</div>
     <div class="swatches">${THEMES.map(t => `<button class="sw ${theme === t[0] ? 'sel' : ''}" data-th="${t[0]}" style="background:linear-gradient(160deg,${t[2]},${t[3]})">${t[1]}</button>`).join('')}</div>
     <div class="sub" style="margin:0">المؤثرات الصوتية</div>
@@ -624,8 +631,7 @@ function menuModal() {
     ${host && anyVoice ? '<button class="btn alt" data-hmall>🔇 كتم جميع اللاعبين</button>' : ''}
     ${host ? `<div class="sub" style="margin:0">إدارة اللاعبين</div><div class="plist">${S.players.filter(p => p.id !== S.you && !p.removed).map(p => `<div class="pl"><span class="nm">${esc(p.name)}${p.bot ? ' 🤖' : !p.connected ? ' 📴' : ''}</span>
       ${!p.bot && p.connected ? `<button class="x give" data-give="${p.id}" title="نقل الإدارة إليه">👑 مضيف</button>` : ''}<button class="x" data-kick="${p.id}" title="طرد">🚫 طرد</button></div>`).join('')}</div>` : ''}
-    <button class="btn danger" data-exit>🚪 خروج من اللعبة</button>
-    <button class="btn alt" data-close>إغلاق</button>`);
+    <div class="sfoot"><button class="btn danger" data-exit>🚪 خروج من اللعبة</button><button class="btn alt" data-close>إغلاق</button></div>`);
 }
 function actionConfirm(kind, id) {
   const p = S.players.find(x => x.id === id); if (!p) { menuOpen = null; return render(); }
@@ -643,7 +649,9 @@ function confirmModal() {
 }
 function modal(html, bind) {
   const d = document.createElement('div'); d.className = 'modal';
-  d.innerHTML = `<div class="sheet">${html}</div>`; $app.appendChild(d); bind && bind(d);
+  d.innerHTML = `<div class="sheet">${html}</div>`; $app.appendChild(d);
+  d.onclick = e => { if (e.target === d && menuOpen) { menuOpen = null; render(); } };
+  bind && bind(d);
 }
 
 function endModal() {
