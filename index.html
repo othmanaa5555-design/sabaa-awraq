@@ -43,6 +43,7 @@ h1{margin:0;text-align:center;font-size:3rem;line-height:1.1}h1 b{color:#ffd24a}
 .top .sp{flex:1}
 .pill{background:#2b2550;border-radius:99px;padding:4px 10px;white-space:nowrap}
 .vbtn{white-space:nowrap;padding:5px 11px;font-size:.95rem;border-radius:99px;background:#2b2550;box-shadow:none}
+.vbtn.hm{padding:3px 8px;font-size:.75rem;background:#3b1d2a}.top [data-hmall] .x{}
 .vbtn.on{background:#166534}.vbtn.muted{background:#7f1d1d}
 .ticker{padding:6px 12px;font-size:.85rem;min-height:3.6em;line-height:1.35;background:#181332;overflow:hidden}
 .ticker div{opacity:.6}.ticker div:last-child{color:#ffd24a;opacity:1}
@@ -75,6 +76,7 @@ h1{margin:0;text-align:center;font-size:3rem;line-height:1.1}h1 b{color:#ffd24a}
 .modal{position:fixed;inset:0;background:#000b;display:flex;align-items:flex-end;justify-content:center;z-index:9}
 .sheet{background:#231c4d;width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;max-height:88%;overflow-y:auto;animation:up .25s ease-out}
 @keyframes up{from{transform:translateY(60px);opacity:0}to{transform:none;opacity:1}}
+button[data-t]{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:right}.ts{white-space:nowrap;font-size:.9rem}.ts small{opacity:.75;font-weight:600}.ts b{font-size:1.1rem}.ts i{opacity:.4;margin:0 8px;font-style:normal}
 .sheet h2{margin:0;text-align:center}
 table{width:100%;border-collapse:collapse}td,th{padding:7px 4px;text-align:center}th{opacity:.6;font-weight:600;font-size:.85rem}
 tr.w td{color:#ffd24a;font-weight:800}td:first-child,th:first-child{text-align:right}
@@ -139,6 +141,8 @@ const myName = () => (document.getElementById('name')?.value || localStorage.f7n
 function onState(s) {
   sfxFromState(S, s);
   S = s; errMsg = '';
+  const mine = s.players.find(p => p.id === s.you); V.forced = !!(mine && mine.forced);
+  if (V.on && V.forced && !V.muted) { V.muted = true; V.stream?.getAudioTracks().forEach(t => t.enabled = false); send({ t: 'voice', on: true, muted: true }); toast('🔇 المضيف كتم ميكروفونك'); }
   const evs = s.events || [];
   if (lastEv === null) lastEv = evs.length ? evs[evs.length - 1].id : 0;   // لا نعيد عرض أحداث قديمة
   else for (const ev of evs) if (ev.id > lastEv) { lastEv = ev.id; queueBanner(ev); }
@@ -185,8 +189,8 @@ async function voiceJoin() {
   try { V.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
   catch { return toast('تعذّر الوصول إلى الميكروفون — اسمح به من إعدادات المتصفح'); }
   V.ctx = ac();
-  V.on = true; V.muted = false;
-  send({ t: 'voice', on: true, muted: false }); sfx('blip');
+  V.on = true; V.muted = !!V.forced; V.stream.getAudioTracks().forEach(t => t.enabled = !V.muted);
+  send({ t: 'voice', on: true, muted: V.muted }); sfx('blip');
   watch(V.stream, S.you);
   voiceSync(); render();
 }
@@ -198,6 +202,7 @@ function voiceLeave(silent) {
   if (!silent) { send({ t: 'voice', on: false }); render(); }
 }
 function voiceMute() {
+  if (V.forced) return toast('المضيف كتم ميكروفونك');
   V.muted = !V.muted; V.stream?.getAudioTracks().forEach(t => t.enabled = !V.muted);
   send({ t: 'voice', on: true, muted: V.muted }); render();
 }
@@ -255,10 +260,17 @@ setInterval(() => {
 }, 150);
 function voiceUI() {
   return V.on
-    ? `<button class="vbtn ${V.muted ? 'muted' : 'on'}" data-v="mute" title="كتم / تشغيل الميكروفون">${V.muted ? '🔇 مكتوم' : '🎙️ مفتوح'}</button><button class="vbtn" data-v="leave" title="مغادرة الصوت">⏏</button>`
+    ? `<button class="vbtn ${V.muted ? 'muted' : 'on'}" data-v="mute" title="كتم / تشغيل الميكروفون">${V.forced ? '🔒 كتمك المضيف' : V.muted ? '🔇 مكتوم' : '🎙️ مفتوح'}</button><button class="vbtn" data-v="leave" title="مغادرة الصوت">⏏</button>`
     : `<button class="vbtn" data-v="join" title="انضم إلى المحادثة الصوتية">🎙️ <span class="vl">انضم للصوت</span></button>`;
 }
+function hostMuteBtn(p) {
+  if (!S || S.you !== S.hostId || p.id === S.you || p.bot || !(p.voice || p.forced)) return '';
+  return p.forced ? `<button class="vbtn hm" data-hm="${p.id}" data-on="0" title="السماح له بفتح الميكروفون">🔒 إلغاء الكتم</button>`
+                  : `<button class="vbtn hm" data-hm="${p.id}" data-on="1" title="كتم ميكروفونه">🔇 كتم</button>`;
+}
 function bindVoice() {
+  document.querySelectorAll('[data-hm]').forEach(b => b.onclick = e => { e.stopPropagation(); send({ t: 'hostmute', id: b.dataset.hm, on: b.dataset.on === '1' }); });
+  document.querySelector('[data-hmall]')?.addEventListener('click', () => send({ t: 'hostmute', id: 'all', on: true }));
   document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => ({ join: voiceJoin, mute: voiceMute, leave: () => voiceLeave(), snd: soundCycle })[b.dataset.v]());
 }
 
@@ -380,7 +392,7 @@ function lobby() {
     <div class="code">${S.code}</div>
     <div class="row"><button class="btn alt" id="share">📤 مشاركة الرابط</button><span style="display:flex;gap:6px;align-items:center;justify-content:center">${soundBtn()}${voiceUI()}</span></div>
     <div class="plist">${S.players.map(p => `<div class="pl"><span class="nm">${esc(p.name)}${p.id === S.you ? ' (أنت)' : ''}</span>
-      <small>${p.voice ? (p.muted ? '🔇 ' : '🎙️ ') : ''}${p.bot ? '🤖 آلي' : p.id === S.hostId ? '👑 المضيف' : p.connected ? '' : 'غير متصل'}</small>
+      ${hostMuteBtn(p)}<small>${p.forced ? '🔒 ' : p.voice ? (p.muted ? '🔇 ' : '🎙️ ') : ''}${p.bot ? '🤖 آلي' : p.id === S.hostId ? '👑 المضيف' : p.connected ? '' : 'غير متصل'}</small>
       ${me && p.id !== S.you ? `<button class="x" data-k="${p.id}">✕</button>` : ''}</div>`).join('')}</div>
     ${me ? `<div class="row"><button class="btn alt" id="bot" ${S.players.length >= 8 ? 'disabled' : ''}>+ لاعب آلي</button>
       <button class="btn go" id="start" ${S.players.length < 2 ? 'disabled' : ''}>ابدأ اللعبة</button></div>`
@@ -413,11 +425,11 @@ function cardsHTML(p) {
 function playerHTML(p) {
   const turn = S.phase === 'playing' && S.turn === p.id;
   const tag = STATUS_AR[p.status] ? `<span class="tag ${p.status}">${STATUS_AR[p.status]}</span>` : '';
-  const vc = p.voice ? (p.muted ? ' 🔇' : ' 🎙️') : '';
+  const vc = p.forced ? ' 🔒' : p.voice ? (p.muted ? ' 🔇' : ' 🎙️') : '';
   const pct = Math.min(100, Math.round(p.total / S.target * 100));
   return `<div class="pt ${p.id === S.you ? 'me' : ''} ${turn ? 'turn' : ''}" data-pid="${p.id}">
     <div class="hd"><span class="nm">${turn ? '▶ ' : ''}${esc(p.name)}${p.id === S.you ? ' (أنت)' : ''}${p.bot ? ' 🤖' : !p.connected ? ' 📴' : ''}${vc}</span>
-    ${tag}<span class="score" title="نقاط هذه الجولة">${p.score}</span><span class="tag" title="المجموع">∑ ${p.total}</span></div>
+    ${hostMuteBtn(p)}${tag}<span class="score" title="نقاط هذه الجولة">${p.score}</span><span class="tag" title="المجموع">∑ ${p.total}</span></div>
     <div class="prog"><i style="width:${pct}%"></i></div>${cardsHTML(p)}</div>`;
 }
 
@@ -439,7 +451,7 @@ function game() {
 
   $app.innerHTML = `<div class="game"><div class="main">
     <div class="top"><span class="pill">الجولة ${S.round}</span><span class="pill" title="البطاقات المتبقية">🂠 ${S.deckCount}</span>
-      <span class="sp"></span>${soundBtn()}${voiceUI()}<span class="pill" id="cd"></span><span class="pill">الهدف ${S.target}</span></div>
+      <span class="sp"></span>${S.you === S.hostId && S.players.some(p => p.voice && !p.forced && p.id !== S.you) ? '<button class="vbtn" data-hmall title="كتم جميع اللاعبين">🔇&nbsp;<span class="vl">كتم الكل</span></button>' : ''}${soundBtn()}${voiceUI()}<span class="pill" id="cd"></span><span class="pill">الهدف ${S.target}</span></div>
     <div class="ticker">${S.log.slice(-3).map(l => `<div>${esc(l)}</div>`).join('')}</div>
     <div class="table">${others.map(playerHTML).join('')}</div>
     <div class="bar"><div class="info"><span>مجموعك: <b>${me.total}</b></span><span>هذه الجولة: <b class="score">${me.score}</b></span></div>
@@ -455,7 +467,7 @@ function game() {
 
   if (needTarget) modal(`<h2>${ACTION_AR[S.pending.card]}</h2><div class="sub" style="margin:0">اختر اللاعب (أو اضغط رقمه)</div>
     ${S.pending.targets.map((id, i) => { const p = S.players.find(x => x.id === id);
-      return `<button class="btn ${id === S.you ? 'alt' : ''}" data-t="${id}">${i + 1}. ${esc(p.name)}${id === S.you ? ' (أنت)' : ''} — ${p.score} نقطة</button>`; }).join('')}`,
+      return `<button class="btn ${id === S.you ? 'alt' : ''}" data-t="${id}"><span class="tn">${i + 1}. ${esc(p.name)}${id === S.you ? ' (أنت)' : ''}</span><span class="ts"><small>الجولة</small> <b>${p.score}</b><i>|</i><small>المجموع</small> <b>${p.total}</b></span></button>`; }).join('')}`,
     el => el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => send({ t: 'target', id: b.dataset.t })));
 
   if (S.phase === 'roundEnd' || S.phase === 'gameEnd') endModal();

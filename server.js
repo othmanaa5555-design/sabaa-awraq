@@ -63,7 +63,7 @@ const emit = (room, ev) => { room.events.push({ id: ++room.evId, ...ev }); if (r
 const log = (room, m) => { room.log.push(m); if (room.log.length > 30) room.log.shift(); };
 
 function addPlayer(room, name, bot = false) {
-  const p = { id: uid(), token: uid() + uid(), name, bot, ws: null, connected: !bot, total: 0, nums: [], mods: [], sc: false, status: 'out', voice: false, muted: false };
+  const p = { id: uid(), token: uid() + uid(), name, bot, ws: null, connected: !bot, total: 0, nums: [], mods: [], sc: false, status: 'out', voice: false, muted: false, forced: false };
   room.players.push(p);
   if (!bot) sessions.set(p.token, { room, pid: p.id });
   return p;
@@ -78,7 +78,7 @@ function publicState(room, me) {
     pending: room.pending, deadline: room.deadline, winner: room.winner,
     players: room.players.map(p => ({
       id: p.id, name: p.name, bot: p.bot, connected: p.connected, total: p.total,
-      nums: p.nums, mods: p.mods, sc: p.sc, status: p.status, score: roundScore(p), voice: p.voice, muted: p.muted,
+      nums: p.nums, mods: p.mods, sc: p.sc, status: p.status, score: roundScore(p), voice: p.voice, muted: p.muted, forced: p.forced,
     })),
     log: room.log.slice(-30), events: room.events.slice(-8), lastRound: room.lastRound,
   };
@@ -334,7 +334,13 @@ function onMessage(ws, raw) {
         actTarget(room, m.id);
       break;
     case 'voice':
-      me.voice = !!m.on; me.muted = me.voice && !!m.muted; broadcast(room); break;
+      me.voice = !!m.on; me.muted = me.voice && (!!m.muted || me.forced); broadcast(room); break;
+    case 'hostmute': {   // المضيف يكتم/يفك كتم لاعب (أو الجميع بـ id = 'all')
+      if (!isHost) break;
+      const list = m.id === 'all' ? room.players.filter(p => !p.bot && p.id !== me.id) : [byId(room, m.id)].filter(p => p && !p.bot && p.id !== me.id);
+      for (const t of list) { t.forced = !!m.on; if (t.forced && t.voice) t.muted = true; }
+      broadcast(room); break;
+    }
     case 'rtc': {
       const t = byId(room, m.to);
       if (t && t.ws && me.voice && t.voice) send(t.ws, { t: 'rtc', from: me.id, data: m.data });
