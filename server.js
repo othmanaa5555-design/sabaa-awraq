@@ -83,7 +83,7 @@ function makeRoom() {
     code, players: [], phase: 'lobby', stage: 'deal', deck: [], discard: [],
     turn: 0, dealer: -1, round: 0, pending: null, queue: [], over: null, flipper: null,
     hostId: null, log: [], events: [], evId: 0, timer: null, deadline: null, lastRound: null, winner: null, cleanup: null,
-    specs: [], locked: false, specAllow: true, target: TARGET, turnMs: HUMAN_TURN_MS, chatOn: true, chat: [],
+    specs: [], locked: false, specAllow: true, votes: { again: new Set(), lobby: new Set() }, target: TARGET, turnMs: HUMAN_TURN_MS, chatOn: true, chat: [],
   };
   rooms.set(room.code, room);
   return room;
@@ -117,12 +117,29 @@ function addPlayer(room, name, bot = false) {
   return p;
 }
 
+const voters = room => humans(room).filter(p => p.connected && !p.removed);
+function voteInfo(room, me) {
+  const vs = voters(room), cnt = k => vs.filter(p => room.votes[k].has(p.id)).length;
+  return { again: cnt('again'), lobby: cnt('lobby'), need: Math.floor(vs.length / 2) + 1, mine: room.votes.again.has(me.id) ? 'again' : room.votes.lobby.has(me.id) ? 'lobby' : null };
+}
+// تصويت اللاعبين المتصلين: الأغلبية تقرر لعبة جديدة أو العودة إلى اللوبي
+function checkVotes(room) {
+  if (room.phase !== 'gameEnd') return false;
+  const vs = voters(room); if (!vs.length) return false;
+  const need = Math.floor(vs.length / 2) + 1, cnt = k => vs.filter(p => room.votes[k].has(p.id)).length;
+  const k = cnt('again') >= need ? 'again' : cnt('lobby') >= need ? 'lobby' : null;
+  if (!k) return false;
+  room.votes = { again: new Set(), lobby: new Set() };
+  prepareNext(room);
+  if (k === 'again' && room.players.length >= 2) { room.log = []; startGame(room); } else toLobby(room);
+  broadcast(room); return true;
+}
 function publicState(room, me) {
   const actor = room.phase === 'playing' ? (room.pending ? byId(room, room.pending.actor) : room.players[room.turn]) : null;
   return {
     code: room.code, phase: room.phase, round: room.round, target: room.target, turnMs: room.turnMs, chatOn: room.chatOn,
     you: me.id, spectator: !!me.spec, locked: room.locked, hostId: hostOf(room)?.id,
-    specAllow: room.specAllow,
+    specAllow: room.specAllow, votes: room.phase === 'gameEnd' ? voteInfo(room, me) : null,
     specs: room.specs.filter(x => x.connected).map(x => ({ id: x.id, name: x.name, voice: !!x.voice, allow: x.allowVoice !== false })), turn: actor?.id || null,
     deckCount: room.deck.length, discardCount: room.discard.length,
     pending: room.pending, deadline: room.deadline, winner: room.winner,
@@ -241,7 +258,7 @@ function purgeRemoved(room) {
     room.players = room.players.filter(p => !p.removed);
     room.dealer = kept - 1;
   }
-  if (room.phase === 'roundEnd' && room.players.length < 2) { room.phase = 'gameEnd'; room.winner = room.players[0]?.id || null; return true; }
+  if (room.phase === 'roundEnd' && room.players.length < 2) { room.phase = 'gameEnd'; room.votes = { again: new Set(), lobby: new Set() }; room.winner = room.players[0]?.id || null; return true; }
   return false;
 }
 function startGame(room) {
@@ -287,7 +304,7 @@ function endRound(room) {
   room.lastRound = { reason: room.over || 'done', flipper: room.flipper, scores };
   const top = Math.max(...room.players.map(p => p.total));
   const leaders = room.players.filter(p => p.total === top);
-  if (top >= room.target && leaders.length === 1) { room.phase = 'gameEnd'; room.winner = leaders[0].id; leaders[0].wins = (leaders[0].wins || 0) + 1; }
+  if (top >= room.target && leaders.length === 1) { room.phase = 'gameEnd'; room.votes = { again: new Set(), lobby: new Set() }; room.winner = leaders[0].id; leaders[0].wins = (leaders[0].wins || 0) + 1; }
   else room.phase = 'roundEnd';
   broadcast(room);
 }
@@ -512,6 +529,13 @@ function onMessage(ws, raw) {
         broadcast(room);
       }
       break;
+    case 'vote':
+      if (room.phase === 'gameEnd' && me.connected && (m.k === 'again' || m.k === 'lobby')) {
+        const other = m.k === 'again' ? 'lobby' : 'again';
+        if (room.votes[m.k].has(me.id)) room.votes[m.k].delete(me.id); else { room.votes[m.k].add(me.id); room.votes[other].delete(me.id); }
+        if (!checkVotes(room)) broadcast(room);
+      }
+      break;
     case 'tolobby':
       if (room.phase === 'gameEnd' && isHost) { prepareNext(room); toLobby(room); broadcast(room); }
       break;
@@ -576,7 +600,7 @@ function onMessage(ws, raw) {
 }
 
 const REACTS = ['👏', '😂', '😱', '😎', '🔥', '😢', '🤝', '🍀'];
-const cleanChat = t => String(t || '').replace(/[\u0000-\u001f\u007f<>&"']/g, ' ').replace(/(https?:\/\/|www\.)\S+/gi, '…').replace(/\s+/g, ' ').trim().slice(0, 80);
+const cleanChat = t => typeof t !== 'string' ? '' : String(t).replace(/[\u0000-\u001f\u007f<>&"']/g, ' ').replace(/(https?:\/\/|www\.)\S+/gi, '…').replace(/\s+/g, ' ').trim().slice(0, 80);
 function chatReact(room, who, m, ws) {   // who: لاعب أو مشاهد
   const now = Date.now();
   if (m.t === 'react') {
@@ -602,6 +626,7 @@ function leave(ws, room, me, quiet = false) {
   if (!quiet) send(ws, { t: 'gone' });
   if (!humans(room).length) return destroy(room);
   checkEmpty(room);
+  if (room.phase === 'gameEnd' && checkVotes(room)) return;
   if (room.phase === 'playing') schedule(room);   // يتولى اللاعب الآلي دوره إن كان دوره
   broadcast(room);                                // وينتقل المضيف تلقائياً إن كان هو الخارج
 }
@@ -662,7 +687,7 @@ wss.on('connection', (ws, req) => {
     p.connected = false; p.voice = false; p.discAt = Date.now();
     setTimeout(() => { if (rooms.has(c.room.code)) broadcast(c.room); }, HOST_GRACE_MS + 500);
     checkEmpty(c.room, false);
-    if (rooms.has(c.room.code)) { broadcast(c.room); if (c.room.phase === 'playing') schedule(c.room); }
+    if (rooms.has(c.room.code)) { if (!checkVotes(c.room)) broadcast(c.room); if (c.room.phase === 'playing') schedule(c.room); }
   });
 });
 setInterval(() => wss.clients.forEach(ws => { if (!ws.isAlive) return ws.terminate(); ws.isAlive = false; ws.ping(); }), 25000);

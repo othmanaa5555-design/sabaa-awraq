@@ -245,7 +245,8 @@ small.wn{color:var(--acc);font-weight:700;font-size:.78em}
 .roombox .l{font-size:.78rem;opacity:.7}.roombox .n{font-size:2.3rem;font-weight:900;letter-spacing:8px;direction:ltr;margin:2px 0 8px;padding-inline-start:8px}
 .r2{display:flex;gap:8px}.r2 .btn{flex:1;padding:11px 8px;font-size:.9rem;box-shadow:none}
 .bigcode{font-size:2rem;font-weight:900;letter-spacing:6px;direction:ltr;text-align:center;padding-inline-start:6px}
-@media (max-width:380px){.pill.codep .sh{display:none}}
+@media (max-width:430px){.pill.codep .sh{display:none}.top .pill.leadp{max-width:30vw}}
+#app{overflow-x:hidden}
 
 /* ===== إضافات: لغة / دردشة / إيموجي / إعدادات ===== */
 .chips{display:flex;flex-wrap:wrap;gap:8px}
@@ -285,6 +286,22 @@ small.wn{color:var(--acc);font-weight:700;font-size:.78em}
 html[dir=ltr] button[data-t],html[dir=ltr] .swt,html[dir=ltr] td:first-child,html[dir=ltr] th:first-child,html[dir=ltr] .pl .rn{text-align:left}
 html[dir=ltr] .pt .hd .nm{text-align:left}
 @media (max-width:520px){.qa .vbtn{padding:4px 9px}}
+
+/* ===== حركة البطاقات + اليد الواحدة ===== */
+.fly{position:fixed;z-index:45;perspective:500px;pointer-events:none}
+.fly .in{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .5s cubic-bezier(.3,.7,.3,1)}
+.fly .f,.fly .b{position:absolute;inset:0;backface-visibility:hidden;border-radius:8px}
+.fly .b{background:repeating-linear-gradient(45deg,#4b3fa0,#4b3fa0 5px,#3a3080 5px,#3a3080 10px);border:2px solid #c9bdff}
+.fly .f{transform:rotateY(180deg)}
+.fly .f .card{width:100%;height:100%;animation:none}
+.btn.voted{outline:3px solid var(--acc);outline-offset:2px}
+@media (max-width:899px){
+  body[data-hand] .bar .row{flex-direction:column;align-items:stretch;gap:10px}
+  body[data-hand] .bar .row button{width:80%;padding:26px 8px !important;font-size:1.4rem !important;border-radius:22px}
+  body[data-hand] .bar .row .btn.stop{width:62%;padding:18px 8px !important;font-size:1.2rem !important}
+  body[data-hand=r] .bar .row button{margin-left:auto;margin-right:0}
+  body[data-hand=l] .bar .row button{margin-right:auto;margin-left:0}
+}
 </style>
 </head>
 <body>
@@ -302,6 +319,12 @@ const STAT = { busted: ['💥 خسر', '💥 Bust'], stayed: ['✋ توقف', '�
 const stName = k => STAT[k] ? STAT[k][lang === 'en' ? 1 : 0] : '';
 function applyLang() { const h = document.documentElement; h.lang = lang; h.dir = lang === 'en' ? 'ltr' : 'rtl'; document.title = tr('سبع ورقات', 'Seven Cards'); }
 function setLang(l) { lang = l; localStorage.f7lang = l; applyLang(); if (ws && ws.readyState === 1) send({ t: 'lang' }); render(); }
+/* حركة البطاقات واليد الواحدة */
+let animOn = localStorage.f7anim ? localStorage.f7anim === '1' : !matchMedia('(prefers-reduced-motion: reduce)').matches;
+function setAnim(v) { animOn = v; localStorage.f7anim = v ? '1' : '0'; render(); }
+let hand = ['r', 'l'].includes(localStorage.f7hand) ? localStorage.f7hand : '';
+function setHand(v) { hand = v; localStorage.f7hand = v; applyHand(); render(); }
+function applyHand() { if (hand) document.body.dataset.hand = hand; else delete document.body.dataset.hand; }
 /* حجم الخط */
 const FS = [['أ-', 'A-', .9], ['أ', 'A', 1], ['أ+', 'A+', 1.15], ['أ++', 'A++', 1.3]];
 let fsz = +localStorage.f7fs || 1;
@@ -322,7 +345,7 @@ let theme = THEMES.some(t => t[0] === localStorage.f7theme) ? localStorage.f7the
 function applyTheme() { document.documentElement.dataset.theme = theme; document.querySelector('meta[name=theme-color]').content = THEMES.find(t => t[0] === theme)[3]; }
 const nextTheme = () => THEMES[(THEMES.findIndex(t => t[0] === theme) + 1) % THEMES.length][0];
 function setTheme(t) { theme = t; localStorage.f7theme = t; applyTheme(); render(); }
-applyTheme(); applyLang();
+applyTheme(); applyLang(); applyHand();
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pname = id => { const p = S && S.players.find(x => x.id === id); return p ? p.name : '?'; };
 
@@ -653,9 +676,34 @@ function render() {
     if (!offer && document.getElementById('name')) { const e = document.querySelector('.err'); if (e) e.textContent = errMsg; return; }   // لا نمسح ما يكتبه اللاعب
     home();
   } else if (S.phase === 'lobby') lobby(); else game();
-  bindVoice(); bindExtra(); applyFx();
+  bindVoice(); bindExtra(); applyFx(); flyCards();
 }
 
+/* ---------- حركة سحب البطاقة ---------- */
+function flyCards() {
+  if (!animOn || !S || S.phase === 'lobby' || document.hidden) return;
+  const src = document.querySelector('.top .pill[title]:not(.codep)') || document.querySelector('.top');
+  const els = [...document.querySelectorAll('.table .card.pop, .bar .card.pop')].filter(e => !e.classList.contains('dim'));
+  if (!src || !els.length || els.length > 14) return;
+  const sr = src.getBoundingClientRect(), sx = sr.left + sr.width / 2, sy = sr.top + sr.height / 2;
+  els.forEach((el, i) => {
+    const r = el.getBoundingClientRect(); if (!r.width || r.bottom < 0 || r.top > innerHeight) return;
+    el.style.visibility = 'hidden';
+    const fly = document.createElement('div'); fly.className = 'fly';
+    fly.style.cssText = `width:${r.width}px;height:${r.height}px;left:${sx - r.width / 2}px;top:${sy - r.height / 2}px;`;
+    const face = el.cloneNode(true); face.classList.remove('pop'); face.style.visibility = 'visible';
+    fly.innerHTML = '<div class="in"><div class="b"></div><div class="f"></div></div>';
+    fly.querySelector('.f').appendChild(face);
+    document.body.appendChild(fly);
+    const D = i * 130;
+    setTimeout(() => {
+      fly.style.transition = 'left .5s cubic-bezier(.3,.7,.3,1),top .5s cubic-bezier(.3,.7,.3,1)';
+      fly.style.left = r.left + 'px'; fly.style.top = r.top + 'px';
+      fly.firstChild.style.transform = 'rotateY(180deg)';
+    }, D + 20);
+    setTimeout(() => { el.style.visibility = ''; fly.remove(); }, D + 560);
+  });
+}
 /* ---------- تثبيت التطبيق (PWA) ---------- */
 let deferredInstall = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; });
@@ -893,7 +941,7 @@ function game() {
 
   $app.innerHTML = `<div class="game"><div class="main ${others.length >= 4 ? 'crowd' : ''}">
     <div class="top"><span class="pill codep" data-share title="${tr('رمز الغرفة — اضغط للمشاركة', 'Room code — tap to share')}">${S.locked ? '🔒' : ''}${esc(S.code)}<span class="sh">📤</span></span><span class="pill">${tr('الجولة', 'Round')} ${S.round}</span><span class="pill" title="${tr('البطاقات المتبقية', 'Cards left')}">🂠 ${S.deckCount}</span>
-      <span class="sp"></span>${lead ? `<span class="pill leadp" title="${tr('المتصدر', 'Leader')}">👑 ${esc(lead.names[0])}${lead.names.length > 1 ? ' +' + (lead.names.length - 1) : ''} · ${lead.top}</span>` : ''}${S.spectator ? `<span class="pill specp">${tr('👁 مشاهد', '👁 Spectator')}</span>` : ''}${voiceUI()}<span class="pill" id="cd"></span><span class="pill">${tr('الهدف', 'Goal')} ${S.target}</span><button class="vbtn" data-menu title="${tr('القائمة', 'Menu')}">⚙️</button></div>
+      <span class="sp"></span>${lead ? `<span class="pill leadp" title="${tr('المتصدر', 'Leader')}">👑 ${esc(lead.names[0])}${lead.names.length > 1 ? ' +' + (lead.names.length - 1) : ''} · ${lead.top}</span>` : ''}${S.spectator ? `<span class="pill specp">${tr('👁 مشاهد', '👁 Spectator')}</span>` : ''}${voiceUI()}<span class="pill" id="cd"></span><span class="pill" title="${tr('الهدف', 'Goal')}">🎯 ${S.target}</span><button class="vbtn" data-menu title="${tr('القائمة', 'Menu')}">⚙️</button></div>
     <div class="ticker" data-log>${S.log.slice(-3).map(l => `<div>${esc(l)}</div>`).join('')}<span class="lg ${fresh ? 'new' : ''}">${tr('السجل ▲', 'Log ▲')}</span></div>
     <div class="table ${others.length >= 4 ? 'compact' : ''}">${others.map(playerHTML).join('')}</div>
     ${me ? `<div class="bar">${rpanel}<div class="info"><span>${tr('مجموعك', 'Your total')}: <b>${me.total}</b></span><span>${tr('هذه الجولة', 'This round')}: <b class="score">${me.score}</b></span>${qa}</div>
@@ -933,6 +981,9 @@ function menuModal() {
     <div class="chips"><button class="chip ${lang === 'ar' ? 'sel' : ''}" data-lang="ar">العربية</button><button class="chip ${lang === 'en' ? 'sel' : ''}" data-lang="en">English</button></div>
     <div class="sub" style="margin:0">${tr('حجم الخط', 'Font size')}</div>
     <div class="chips">${FS.map(f => `<button class="chip ${fsz === f[2] ? 'sel' : ''}" data-fs="${f[2]}">${tr(f[0], f[1])}</button>`).join('')}</div>
+    <div class="sub" style="margin:0">${tr('🖐 وضع اليد الواحدة (الجوال)', '🖐 One-hand mode (phones)')}</div>
+    <div class="chips"><button class="chip ${!hand ? 'sel' : ''}" data-hand="">${tr('إيقاف', 'Off')}</button><button class="chip ${hand === 'r' ? 'sel' : ''}" data-hand="r">${tr('يد يمنى', 'Right hand')}</button><button class="chip ${hand === 'l' ? 'sel' : ''}" data-hand="l">${tr('يد يسرى', 'Left hand')}</button></div>
+    <button class="swt ${animOn ? 'on' : ''}" data-animm><span>${tr('✨ حركة سحب البطاقات', '✨ Card draw animation')}</span><i class="tg"></i></button>
     <div class="sub" style="margin:0">${tr('المؤثرات الصوتية', 'Sound effects')}</div>
     <button class="btn alt" data-v="snd">${SND_ICON[AU.mode]} ${AU.mode ? tr('تعمل', 'On') : tr('متوقفة', 'Off')}</button>
     <button class="btn alt" data-keys>⌨️ ${tr('اختصارات لوحة المفاتيح', 'Keyboard shortcuts')}</button>
@@ -979,18 +1030,19 @@ function statsHTML() {
 }
 function winPage() {
   const w = S.players.find(p => p.id === S.winner); if (!w) return;
-  const host = S.you === S.hostId;
   const rows = S.players.slice().sort((a, b) => b.total - a.total).map((p, i) => `<div class="rw ${p.id === S.winner ? 'w' : ''}"><span class="md">${['🥇', '🥈', '🥉'][i] || i + 1}</span><span class="nm">${esc(p.name)}${p.id === S.you ? ' ' + tr('(أنت)', '(you)') : ''}${wb(p)}</span><b>${p.total}</b></div>`).join('');
   const conf = Array.from({ length: 26 }, (_, i) => `<i style="left:${(i * 37) % 100}%;background:${['#ffd24a', '#ff6b6b', '#6fe0d2', '#c9bdff'][i % 4]};animation-delay:${(i % 9) * .25}s;animation-duration:${3 + (i % 5) * .6}s"></i>`).join('');
   const d = document.createElement('div'); d.className = 'winpage';
   d.innerHTML = `<div class="conf">${conf}</div>
     <div class="hero"><div class="tr">🏆</div><div class="subw">${tr(`الفائز بعد ${S.round} ${S.round === 1 ? 'جولة' : 'جولات'}`, `Winner after ${S.round} round${S.round === 1 ? '' : 's'}`)}</div><div class="winn">${esc(w.name)}${wb(w)}</div><div class="pts"><b>${w.total}</b> ${tr('نقطة', 'points')}</div></div>
     <div class="lst">${rows}</div>${statsHTML()}
-    <div class="btns">${host ? `<button class="btn go" id="again">${tr('🎴 لعبة جديدة · نفس اللاعبين', '🎴 New game · same players')}</button><button class="btn alt" id="tolobby">${tr('↩️ العودة إلى اللوبي', '↩️ Back to lobby')}</button>` : `<div class="wait">${tr('بانتظار المضيف…', 'Waiting for the host…')}</div>`}
+    <div class="btns">${S.spectator || !S.votes ? `<div class="wait">${tr('بانتظار اللاعبين…', 'Waiting for players…')}</div>` : `<div class="sub" style="margin:0">${tr(`🗳 الأغلبية تقرر (يلزم ${S.votes.need} أصوات)`, `🗳 Majority decides (${S.votes.need} votes needed)`)}</div>
+      <button class="btn go ${S.votes.mine === 'again' ? 'voted' : ''}" id="again">${tr('🎴 لعبة جديدة · نفس اللاعبين', '🎴 New game · same players')} <small>(${S.votes.again}/${S.votes.need})</small></button>
+      <button class="btn alt ${S.votes.mine === 'lobby' ? 'voted' : ''}" id="tolobby">${tr('↩️ العودة إلى اللوبي', '↩️ Back to lobby')} <small>(${S.votes.lobby}/${S.votes.need})</small></button>`}
       <button class="btn danger" data-exit>${tr('🚪 خروج', '🚪 Leave')}</button></div>`;
   $app.appendChild(d);
-  d.querySelector('#again')?.addEventListener('click', () => send({ t: 'again' }));
-  d.querySelector('#tolobby')?.addEventListener('click', () => send({ t: 'tolobby' }));
+  d.querySelector('#again')?.addEventListener('click', () => send({ t: 'vote', k: 'again' }));
+  d.querySelector('#tolobby')?.addEventListener('click', () => send({ t: 'vote', k: 'lobby' }));
   d.querySelector('[data-exit]').onclick = () => { menuOpen = 'confirm'; render(); };
 }
 function endModal() {
@@ -1025,6 +1077,8 @@ setInterval(tick, 500);
 /* ---------- ربط أزرار الإضافات ---------- */
 function bindExtra() {
   document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => setLang(b.dataset.lang));
+  document.querySelectorAll('[data-hand]').forEach(b => b.onclick = () => setHand(b.dataset.hand));
+  document.querySelectorAll('[data-animm]').forEach(b => b.onclick = () => setAnim(!animOn));
   document.querySelectorAll('[data-fs]').forEach(b => b.onclick = () => setFs(+b.dataset.fs));
   document.querySelectorAll('[data-lm]').forEach(b => b.onclick = e => { e.stopPropagation(); localMute(b.dataset.lm); });
   document.querySelectorAll('[data-chat]').forEach(b => b.onclick = openChat);
