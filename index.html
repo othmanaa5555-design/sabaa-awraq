@@ -277,7 +277,7 @@ function closePC(id) {
   document.getElementById('a_' + id)?.remove();
 }
 async function onRtc(m) {
-  if (!V.on) return;
+  if (!V.on || !S || !S.players.some(p => p.id === m.from && p.voice && !p.removed)) return;
   const pc = V.pcs[m.from] || makePC(m.from, false), d = m.data;
   try {
     if (d.d) {

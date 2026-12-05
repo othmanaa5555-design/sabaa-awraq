@@ -10,6 +10,34 @@ import { WebSocketServer } from 'ws';
 const PORT = process.env.PORT || 3000;
 const TARGET = 200;           // نقاط الفوز
 const MAX_PLAYERS = 8;
+const MAX_ROOMS = 2000;
+const MAX_CONN_PER_IP = 20;
+const BUCKET_CAP = 80, BUCKET_RATE = 40;       // رسائل: رشقة 80 ثم 40/ث لكل مقبس
+const JOIN_FAILS_MAX = 8, JOIN_BLOCK_MS = 60000; // محاولات انضمام فاشلة لكل IP
+const MAX_BUFFERED = 1 << 20;                    // لا نُرسل لمقبس بطيء متراكم
+const ipConns = new Map(), joinFails = new Map();
+const joinBlocked = ip => { const f = joinFails.get(ip); return !!f && f.n >= JOIN_FAILS_MAX && Date.now() < f.until; };
+function joinFail(ip) {
+  const now = Date.now(); let f = joinFails.get(ip);
+  if (!f || now > f.reset) f = { n: 0, reset: now + 60000, until: 0 };
+  if (++f.n >= JOIN_FAILS_MAX) f.until = now + JOIN_BLOCK_MS;
+  joinFails.set(ip, f);
+}
+setInterval(() => { const t = Date.now(); for (const [k, f] of joinFails) if (t > f.reset && t > f.until) joinFails.delete(k); }, 60000).unref();
+const validRtc = d => {
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
+  if (d.d !== undefined) {
+    const x = d.d;
+    if (!x || typeof x !== 'object' || (x.type !== 'offer' && x.type !== 'answer') || typeof x.sdp !== 'string' || x.sdp.length > 12000) return null;
+    return { d: { type: x.type, sdp: x.sdp } };
+  }
+  if (d.c !== undefined) {
+    const x = d.c;
+    if (!x || typeof x !== 'object' || typeof x.candidate !== 'string' || x.candidate.length > 600) return null;
+    return { c: { candidate: x.candidate, sdpMid: typeof x.sdpMid === 'string' ? x.sdpMid.slice(0, 32) : null, sdpMLineIndex: Number.isInteger(x.sdpMLineIndex) && x.sdpMLineIndex >= 0 && x.sdpMLineIndex < 8 ? x.sdpMLineIndex : 0 } };
+  }
+  return null;
+};
 const HUMAN_TURN_MS = 45000;  // مهلة الدور للاعب البشري قبل اللعب التلقائي
 const BOT_DELAY_MS = 1000;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -33,7 +61,8 @@ const cardName = c => c.k === 'n' ? String(c.v) : c.k === 'm' ? (c.v === 'x2' ? 
 
 function genCode() {
   const L = 'ABCDEFGHJKMNPQRSTUVWXYZ';
-  for (;;) { let c = ''; for (let i = 0; i < 4; i++) c += L[crypto.randomInt(L.length)]; if (!rooms.has(c)) return c; }
+  for (let n = 0; n < 200; n++) { let c = ''; for (let i = 0; i < 4; i++) c += L[crypto.randomInt(L.length)]; if (!rooms.has(c)) return c; }
+  return null;   // الأكواد شبه ممتلئة: لا حلقة لا نهائية
 }
 
 function roundScore(p) {
@@ -47,8 +76,9 @@ function roundScore(p) {
 
 /* ---------- الغرف ---------- */
 function makeRoom() {
+  const code = genCode(); if (!code) return null;
   const room = {
-    code: genCode(), players: [], phase: 'lobby', stage: 'deal', deck: [], discard: [],
+    code, players: [], phase: 'lobby', stage: 'deal', deck: [], discard: [],
     turn: 0, dealer: -1, round: 0, pending: null, queue: [], over: null, flipper: null,
     hostId: null, log: [], events: [], evId: 0, timer: null, deadline: null, lastRound: null, winner: null, cleanup: null,
   };
@@ -97,7 +127,7 @@ function publicState(room, me) {
   };
 }
 function broadcast(room) {
-  for (const p of room.players) if (!p.bot && p.ws && p.ws.readyState === 1) p.ws.send(JSON.stringify({ t: 'state', s: publicState(room, p) }));
+  for (const p of room.players) if (!p.bot && p.ws && p.ws.readyState === 1 && p.ws.bufferedAmount < MAX_BUFFERED) p.ws.send(JSON.stringify({ t: 'state', s: publicState(room, p) }));
 }
 
 /* ---------- منطق اللعبة ---------- */
@@ -282,10 +312,16 @@ function schedule(room) {
 }
 
 /* ---------- الشبكة ---------- */
-const send = (ws, o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
+const send = (ws, o) => ws.readyState === 1 && ws.bufferedAmount < MAX_BUFFERED && ws.send(JSON.stringify(o));
 const cleanName = n => String(n || '').replace(/[<>&"']/g, '').trim().slice(0, 14) || 'لاعب';
 
 function attach(ws, room, p) {
+  // مقبس واحد = عضوية واحدة: نفصل العضوية السابقة بهدوء قبل الربط الجديد
+  const c = ws.ctx;
+  if (c && !(c.room === room && c.pid === p.id)) {
+    const old = byId(c.room, c.pid);
+    if (old && old.ws === ws) leave(ws, c.room, old, true); else ws.ctx = null;
+  }
   if (p.ws && p.ws !== ws) { try { p.ws.close(); } catch {} }
   p.ws = ws; p.connected = true; p.discAt = 0; ws.ctx = { room, pid: p.id };
   clearTimeout(room.cleanup);
@@ -296,14 +332,18 @@ function attach(ws, room, p) {
 function onMessage(ws, raw) {
   let m; try { m = JSON.parse(raw); } catch { return; }
   if (m.t === 'create') {
-    const room = makeRoom(); const p = addPlayer(room, cleanName(m.name)); room.hostId = p.id;
+    if (rooms.size >= MAX_ROOMS) return send(ws, { t: 'err', m: 'الخادم مشغول حالياً، حاول بعد قليل' });
+    const room = makeRoom(); if (!room) return send(ws, { t: 'err', m: 'الخادم مشغول حالياً، حاول بعد قليل' });
+    const p = addPlayer(room, cleanName(m.name)); room.hostId = p.id;
     return attach(ws, room, p);
   }
   if (m.t === 'join') {
+    if (joinBlocked(ws.ip)) return send(ws, { t: 'err', m: 'محاولات كثيرة، انتظر دقيقة ثم أعد المحاولة' });
     const room = rooms.get(String(m.code || '').toUpperCase().trim());
-    if (!room) return send(ws, { t: 'err', m: 'الغرفة غير موجودة' });
-    if (room.phase !== 'lobby') return send(ws, { t: 'err', m: 'اللعبة بدأت بالفعل' });
-    if (room.players.length >= MAX_PLAYERS) return send(ws, { t: 'err', m: 'الغرفة ممتلئة' });
+    if (!room || room.phase !== 'lobby' || room.players.length >= MAX_PLAYERS) {
+      joinFail(ws.ip);   // رسالة موحّدة: لا تكشف وجود الغرفة أو حالتها
+      return send(ws, { t: 'err', m: 'تعذّر الانضمام: الغرفة غير موجودة أو ممتلئة أو بدأت اللعبة' });
+    }
     return attach(ws, room, addPlayer(room, cleanName(m.name)));
   }
   if (m.t === 'rejoin') {
@@ -313,7 +353,7 @@ function onMessage(ws, raw) {
     return attach(ws, s.room, p);
   }
   const ctx = ws.ctx; if (!ctx) return;
-  const room = ctx.room; const me = byId(room, ctx.pid); if (!me) return;
+  const room = ctx.room; const me = byId(room, ctx.pid); if (!me || me.removed) return;
   const isHost = hostOf(room)?.id === me.id;
 
   switch (m.t) {
@@ -328,13 +368,13 @@ function onMessage(ws, raw) {
       if (!isHost || !t || t.id === me.id || t.removed) break;
       if (room.phase === 'lobby') {
         room.players.splice(room.players.indexOf(t), 1);
-        if (t.ws) send(t.ws, { t: 'kicked' });
+        if (t.ws) { send(t.ws, { t: 'kicked' }); t.ws.ctx = null; }
         sessions.delete(t.token); broadcast(room);
       } else {
         // أثناء اللعب: يكمل لاعب آلي الجولة الحالية، ثم يُزال من الغرفة عند بدء الجولة التالية
         log(room, `🚫 ${t.name} طُرد من اللعبة`);
         t.removed = true; t.voice = false;
-        if (!t.bot) { if (t.ws) send(t.ws, { t: 'kicked' }); sessions.delete(t.token); t.bot = true; t.connected = false; t.name += ' (آلي)'; }
+        if (!t.bot) { if (t.ws) { send(t.ws, { t: 'kicked' }); t.ws.ctx = null; t.ws = null; } sessions.delete(t.token); t.bot = true; t.connected = false; t.name += ' (آلي)'; }
         if (room.phase === 'playing') schedule(room);
         broadcast(room);
       }
@@ -385,18 +425,19 @@ function onMessage(ws, raw) {
     }
     case 'rtc': {
       const t = byId(room, m.to);
-      if (t && t.ws && me.voice && t.voice) send(t.ws, { t: 'rtc', from: me.id, data: m.data });
+      const data = validRtc(m.data);
+      if (data && t && t.ws && !t.removed && me.voice && t.voice) send(t.ws, { t: 'rtc', from: me.id, data });
       break;
     }
     case 'leave': leave(ws, room, me); break;
   }
 }
 
-function leave(ws, room, me) {
+function leave(ws, room, me, quiet = false) {
   sessions.delete(me.token); ws.ctx = null; me.voice = false;
   if (room.phase === 'lobby') room.players.splice(room.players.indexOf(me), 1);
   else { me.bot = true; me.connected = false; me.name += ' (آلي)'; }
-  send(ws, { t: 'gone' });
+  if (!quiet) send(ws, { t: 'gone' });
   if (!humans(room).length) return destroy(room);
   checkEmpty(room);
   if (room.phase === 'playing') schedule(room);   // يتولى اللاعب الآلي دوره إن كان دوره
@@ -421,9 +462,21 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(path.join(__dirname, 'index.html')).pipe(res);
 });
 const wss = new WebSocketServer({ server, maxPayload: 16384 });
-wss.on('connection', ws => {
+wss.on('connection', (ws, req) => {
+  const xf = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  ws.ip = xf || req.socket.remoteAddress || '?';
+  const n = (ipConns.get(ws.ip) || 0) + 1;
+  if (n > MAX_CONN_PER_IP) return ws.terminate();
+  ipConns.set(ws.ip, n);
+  ws.on('close', () => { const k = (ipConns.get(ws.ip) || 1) - 1; k ? ipConns.set(ws.ip, k) : ipConns.delete(ws.ip); });
+  ws.bucket = BUCKET_CAP; ws.bt = Date.now(); ws.strikes = 0;
+  ws.on('error', () => { try { ws.terminate(); } catch {} });
   ws.isAlive = true; ws.on('pong', () => { ws.isAlive = true; });
-  ws.on('message', raw => { try { onMessage(ws, raw.toString()); } catch (e) { console.error(e); } });
+  ws.on('message', raw => {
+    const now = Date.now(); ws.bucket = Math.min(BUCKET_CAP, ws.bucket + (now - ws.bt) * BUCKET_RATE / 1000); ws.bt = now;
+    if (ws.bucket < 1) { if (++ws.strikes > 200) ws.terminate(); return; }
+    ws.bucket -= 1;
+    try { onMessage(ws, raw.toString()); } catch (e) { console.error(e); } });
   ws.on('close', () => {
     const c = ws.ctx; if (!c) return;
     const p = byId(c.room, c.pid); if (!p || p.ws !== ws) return;
