@@ -42,7 +42,7 @@ h1{margin:0;text-align:center;font-size:3rem;line-height:1.1}h1 b{color:#ffd24a}
 .top{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#1b1638;font-size:.9rem;flex-wrap:wrap}
 .top .sp{flex:1}
 .pill{background:#2b2550;border-radius:99px;padding:4px 10px;white-space:nowrap}
-.vbtn{padding:5px 11px;font-size:.95rem;border-radius:99px;background:#2b2550;box-shadow:none}
+.vbtn{white-space:nowrap;padding:5px 11px;font-size:.95rem;border-radius:99px;background:#2b2550;box-shadow:none}
 .vbtn.on{background:#166534}.vbtn.muted{background:#7f1d1d}
 .ticker{padding:6px 12px;font-size:.85rem;min-height:3.6em;line-height:1.35;background:#181332;overflow:hidden}
 .ticker div{opacity:.6}.ticker div:last-child{color:#ffd24a;opacity:1}
@@ -83,7 +83,7 @@ tr.w td{color:#ffd24a;font-weight:800}td:first-child,th:first-child{text-align:r
 #banner.bad{background:#b91c1c}#banner.good{background:#15803d}
 .toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:#ef4444;padding:8px 16px;border-radius:99px;z-index:40}
 
-@media (max-width:520px){.top{gap:5px;padding:6px 8px;font-size:.8rem;flex-wrap:nowrap}.pill{padding:3px 8px}.vbtn{padding:4px 9px;font-size:.82rem}}
+@media (max-width:520px){.top .vl{display:none}.top{gap:5px;padding:6px 8px;font-size:.8rem;flex-wrap:nowrap}.pill{padding:3px 8px}.vbtn{padding:4px 9px;font-size:.82rem}}
 /* حاسوب / شاشات عريضة */
 @media (min-width:900px){
   .game{gap:16px;padding:16px}
@@ -137,7 +137,7 @@ const send = o => { if (ws && ws.readyState === 1) return ws.send(JSON.stringify
 const myName = () => (document.getElementById('name')?.value || localStorage.f7name || '').trim();
 
 function onState(s) {
-  const first = !S;
+  sfxFromState(S, s);
   S = s; errMsg = '';
   const evs = s.events || [];
   if (lastEv === null) lastEv = evs.length ? evs[evs.length - 1].id : 0;   // لا نعيد عرض أحداث قديمة
@@ -166,6 +166,7 @@ function nextBanner() {
   const b = document.getElementById('banner');
   b.textContent = txt; b.className = 'show ' + cls;
   if (ev.target) { fx = { target: ev.target, until: Date.now() + 1800 }; applyFx(); }
+  sfxEvent(ev, toMe);
   if (toMe) navigator.vibrate?.([120, 60, 120]);
   setTimeout(() => { b.className = ''; setTimeout(nextBanner, 250); }, bq.length ? 1500 : 2400);
 }
@@ -183,10 +184,9 @@ async function voiceJoin() {
   if (!navigator.mediaDevices?.getUserMedia) return toast('المتصفح لا يدعم الصوت (يلزم اتصال HTTPS)');
   try { V.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
   catch { return toast('تعذّر الوصول إلى الميكروفون — اسمح به من إعدادات المتصفح'); }
-  V.ctx = V.ctx || new (window.AudioContext || window.webkitAudioContext)();
-  V.ctx.resume?.();
+  V.ctx = ac();
   V.on = true; V.muted = false;
-  send({ t: 'voice', on: true, muted: false });
+  send({ t: 'voice', on: true, muted: false }); sfx('blip');
   watch(V.stream, S.you);
   voiceSync(); render();
 }
@@ -256,10 +256,99 @@ setInterval(() => {
 function voiceUI() {
   return V.on
     ? `<button class="vbtn ${V.muted ? 'muted' : 'on'}" data-v="mute" title="كتم / تشغيل الميكروفون">${V.muted ? '🔇 مكتوم' : '🎙️ مفتوح'}</button><button class="vbtn" data-v="leave" title="مغادرة الصوت">⏏</button>`
-    : `<button class="vbtn" data-v="join" title="انضم إلى المحادثة الصوتية">🎙️ انضم للصوت</button>`;
+    : `<button class="vbtn" data-v="join" title="انضم إلى المحادثة الصوتية">🎙️ <span class="vl">انضم للصوت</span></button>`;
 }
 function bindVoice() {
-  document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => ({ join: voiceJoin, mute: voiceMute, leave: () => voiceLeave() })[b.dataset.v]());
+  document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => ({ join: voiceJoin, mute: voiceMute, leave: () => voiceLeave(), snd: soundCycle })[b.dataset.v]());
+}
+
+
+/* ---------- المؤثرات الصوتية (مولّدة بـ Web Audio، بلا ملفات) ---------- */
+const AU = { mode: +(localStorage.f7snd ?? 1) ? 1 : 0, ctx: null, master: null, noiseBuf: null }; // 0 صامت، 1 مؤثرات
+function ac() {
+  if (!AU.ctx) {
+    AU.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    AU.master = AU.ctx.createGain(); AU.master.gain.value = .55; AU.master.connect(AU.ctx.destination);
+    const n = AU.ctx.sampleRate, b = AU.ctx.createBuffer(1, n, n), d = b.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; AU.noiseBuf = b;
+  }
+  if (AU.ctx.state === 'suspended') AU.ctx.resume();
+  return AU.ctx;
+}
+function tone(f, at, d, o = {}) {
+  if (!AU.mode) return; const c = ac(), t = c.currentTime + at;
+  const osc = c.createOscillator(), g = c.createGain();
+  osc.type = o.type || 'sine'; osc.frequency.setValueAtTime(f, t);
+  if (o.slide) osc.frequency.exponentialRampToValueAtTime(Math.max(30, f * o.slide), t + d);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(o.vol ?? .25, t + (o.attack ?? .005));
+  g.gain.exponentialRampToValueAtTime(.0001, t + d);
+  osc.connect(g).connect(o.dest || AU.master); osc.start(t); osc.stop(t + d + .03);
+}
+function noise(at, d, o = {}) {
+  if (!AU.mode) return; const c = ac(), t = c.currentTime + at;
+  const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+  src.buffer = AU.noiseBuf; f.type = o.type || 'bandpass'; f.Q.value = o.q ?? 1.2;
+  f.frequency.setValueAtTime(o.f0 || 1000, t); f.frequency.exponentialRampToValueAtTime(o.f1 || o.f0 || 1000, t + d);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(o.vol ?? .2, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+  src.connect(f).connect(g).connect(AU.master); src.start(t, Math.random() * .5); src.stop(t + d + .03);
+}
+const SFX = {
+  click: () => tone(520, 0, .05, { type: 'triangle', vol: .12 }),
+  flip: v => { noise(0, .09, { f0: 1500, f1: 4200, vol: .22 }); tone(260 + v * 32, .01, .09, { type: 'triangle', vol: .12 }); },
+  chime: () => { tone(880, 0, .35, { vol: .18 }); tone(1320, .07, .4, { vol: .14 }); },
+  shield: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * .07, .3, { type: 'triangle', vol: .18 })),
+  freeze: () => { [2093, 2637, 3136, 2349].forEach((f, i) => tone(f, i * .06, .5, { vol: .1 })); noise(0, .5, { type: 'highpass', f0: 5000, f1: 7000, vol: .12 }); },
+  whoosh: () => noise(0, .38, { f0: 300, f1: 2600, vol: .3, q: .8 }),
+  sting: () => { tone(330, 0, .18, { type: 'square', vol: .1 }); tone(440, .1, .25, { type: 'square', vol: .1 }); },
+  bust: () => { tone(220, 0, .55, { type: 'sawtooth', vol: .2, slide: .35 }); noise(0, .3, { type: 'lowpass', f0: 600, f1: 120, vol: .35 }); },
+  warn: () => { tone(110, 0, .35, { type: 'sawtooth', vol: .18 }); tone(104, .02, .35, { type: 'sawtooth', vol: .14 }); },
+  fanfare: () => { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i * .1, i === 4 ? .8 : .22, { type: 'triangle', vol: .22 })); tone(262, 0, 1, { vol: .12 }); },
+  roundEnd: () => [392, 494, 587].forEach((f, i) => tone(f, i * .12, .3, { type: 'triangle', vol: .18 })),
+  lose: () => [392, 349, 294, 262].forEach((f, i) => tone(f, i * .16, .3, { type: 'triangle', vol: .16 })),
+  ping: () => { tone(660, 0, .14, { vol: .2 }); tone(990, .1, .2, { vol: .2 }); },
+  tick: () => tone(1000, 0, .04, { type: 'square', vol: .08 }),
+  blip: () => { tone(700, 0, .08, { vol: .15 }); tone(940, .07, .1, { vol: .15 }); },
+  deal: () => [0, .08, .16].forEach(t => noise(t, .08, { f0: 1800, f1: 3800, vol: .16 })),
+};
+const sfx = (n, ...a) => { if (AU.mode) try { SFX[n](...a); } catch {} };
+
+function applySound() { localStorage.f7snd = AU.mode; }
+function soundCycle() { AU.mode = AU.mode ? 0 : 1; ac(); applySound(); sfx('click'); render(); }
+const SND_ICON = ['🔇', '🔊'], SND_TIP = ['المؤثرات متوقفة', 'المؤثرات الصوتية تعمل'];
+function soundBtn() { return `<button class="vbtn" data-v="snd" title="${SND_TIP[AU.mode]}">${SND_ICON[AU.mode]}</button>`; }
+// فتح الصوت عند أول لمسة (شرط المتصفحات) + صوت نقر للأزرار
+addEventListener('pointerdown', e => {
+  if (AU.mode) ac();
+  if (e.target.closest('button') && !e.target.closest('[data-v=snd]')) sfx('click');
+}, true);
+
+// أصوات تتبع تغيّر الحالة
+function sfxFromState(o, n) {
+  if (!AU.mode || !o) return;
+  if (n.phase === 'lobby') { if (n.players.length > o.players.length) sfx('blip'); return; }
+  if (n.round !== o.round) { sfx('deal'); return; }
+  let d = 0;
+  for (const p of n.players) {
+    const q = o.players.find(x => x.id === p.id); if (!q) continue;
+    p.nums.slice(q.nums.length).forEach(v => { setTimeout(() => sfx('flip', v), d); d += 130; });
+    if (p.mods.length > q.mods.length) { setTimeout(() => sfx('chime'), d); d += 130; }
+    if (p.sc && !q.sc) { setTimeout(() => sfx('shield'), d); d += 130; }
+  }
+  if (n.pending && !o.pending) sfx('sting');
+  if (n.phase === 'playing') {
+    const mineNow = (n.pending ? n.pending.actor : n.turn) === n.you;
+    const mineBefore = o.phase === 'playing' && (o.pending ? o.pending.actor : o.turn) === o.you;
+    if (mineNow && !mineBefore) setTimeout(() => sfx('ping'), 350);
+  }
+  if (n.phase !== o.phase) {
+    if (n.phase === 'roundEnd') setTimeout(() => sfx('roundEnd'), 900);
+    if (n.phase === 'gameEnd') setTimeout(() => sfx(n.winner === n.you ? 'fanfare' : 'lose'), 900);
+  }
+}
+function sfxEvent(ev, toMe) {
+  const m = { freeze: 'freeze', flip3: 'whoosh', scgive: 'shield', scsave: 'shield', bust: 'bust', flip7: 'fanfare' }[ev.k];
+  if (m) sfx(m);
+  if (toMe) setTimeout(() => sfx('warn'), 250);
 }
 
 /* ---------- العرض ---------- */
@@ -289,7 +378,7 @@ function lobby() {
   $app.innerHTML = `<div class="center"><div class="panel">
     <div class="sub">رمز الغرفة — شاركه مع أصدقائك</div>
     <div class="code">${S.code}</div>
-    <div class="row"><button class="btn alt" id="share">📤 مشاركة الرابط</button><span style="display:flex;gap:6px;align-items:center;justify-content:center">${voiceUI()}</span></div>
+    <div class="row"><button class="btn alt" id="share">📤 مشاركة الرابط</button><span style="display:flex;gap:6px;align-items:center;justify-content:center">${soundBtn()}${voiceUI()}</span></div>
     <div class="plist">${S.players.map(p => `<div class="pl"><span class="nm">${esc(p.name)}${p.id === S.you ? ' (أنت)' : ''}</span>
       <small>${p.voice ? (p.muted ? '🔇 ' : '🎙️ ') : ''}${p.bot ? '🤖 آلي' : p.id === S.hostId ? '👑 المضيف' : p.connected ? '' : 'غير متصل'}</small>
       ${me && p.id !== S.you ? `<button class="x" data-k="${p.id}">✕</button>` : ''}</div>`).join('')}</div>
@@ -350,7 +439,7 @@ function game() {
 
   $app.innerHTML = `<div class="game"><div class="main">
     <div class="top"><span class="pill">الجولة ${S.round}</span><span class="pill" title="البطاقات المتبقية">🂠 ${S.deckCount}</span>
-      <span class="sp"></span>${voiceUI()}<span class="pill" id="cd"></span><span class="pill">الهدف ${S.target}</span></div>
+      <span class="sp"></span>${soundBtn()}${voiceUI()}<span class="pill" id="cd"></span><span class="pill">الهدف ${S.target}</span></div>
     <div class="ticker">${S.log.slice(-3).map(l => `<div>${esc(l)}</div>`).join('')}</div>
     <div class="table">${others.map(playerHTML).join('')}</div>
     <div class="bar"><div class="info"><span>مجموعك: <b>${me.total}</b></span><span>هذه الجولة: <b class="score">${me.score}</b></span></div>
@@ -402,7 +491,8 @@ function tick() {
   const mine = S && S.deadline && S.phase === 'playing' && S.turn === S.you;
   const left = mine ? Math.max(0, Math.ceil((S.deadline - Date.now()) / 1000)) : null;
   el.style.display = left === null ? 'none' : '';
-  if (left !== null) el.textContent = '⏱ ' + left;
+  if (left !== null) { el.textContent = '⏱ ' + left; if (left <= 5 && left > 0 && left !== tick.last) sfx('tick'); }
+  tick.last = left;
 }
 setInterval(tick, 500);
 
