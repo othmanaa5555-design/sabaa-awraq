@@ -7,7 +7,8 @@
 <title>سبع ورقات</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:radial-gradient(1200px 700px at 70% -10%,#2a1f63 0,#14102a 60%) fixed;color:#f4f1ff;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;background:radial-gradient(1200px 700px at 70% -10%,#2a1f63 0,#14102a 60%) fixed;color:#f4f1ff;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;overscroll-behavior:none}
+.game,.modal,button,.code,.pill,#banner{user-select:none;-webkit-user-select:none}
 #app{height:100%;display:flex;flex-direction:column;max-width:1280px;margin:0 auto;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 button{font:inherit;color:inherit;border:0;border-radius:14px;padding:14px 18px;font-weight:700;font-size:1.05rem;cursor:pointer;touch-action:manipulation;transition:filter .15s,transform .05s}
 button:hover:not(:disabled){filter:brightness(1.12)}
@@ -18,7 +19,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #ffd24a;outline-offse
 .btn.go{background:#22c55e;box-shadow:0 4px 0 #15803d}
 .btn.stop{background:#f59e0b;box-shadow:0 4px 0 #b45309;color:#241400}
 .btn.danger{background:#3b1d2a;box-shadow:0 4px 0 #240f19}
-input{font:inherit;width:100%;padding:14px;border-radius:12px;border:2px solid #3a3366;background:#1e1940;color:#fff;font-size:1.1rem;text-align:center;user-select:text;-webkit-user-select:text}
+input{font:inherit;width:100%;padding:14px;border-radius:12px;border:2px solid #3a3366;background:#1e1940;color:#fff;font-size:1.1rem;text-align:center;user-select:text !important;-webkit-user-select:text !important;-webkit-touch-callout:default;touch-action:manipulation}
 input:focus{outline:none;border-color:#7c5cff}
 kbd{background:#2b2550;border-radius:6px;padding:1px 7px;font-family:inherit;border:1px solid #3a3366}
 
@@ -411,7 +412,10 @@ function sfxEvent(ev, toMe) {
 
 /* ---------- العرض ---------- */
 function render() {
-  if (!S) home(); else if (S.phase === 'lobby') lobby(); else game();
+  if (!S) {
+    if (document.getElementById('name')) { const e = document.querySelector('.err'); if (e) e.textContent = errMsg; return; }   // لا نمسح ما يكتبه اللاعب
+    home();
+  } else if (S.phase === 'lobby') lobby(); else game();
   bindVoice(); applyFx();
 }
 
