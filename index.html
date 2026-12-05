@@ -558,9 +558,8 @@ function endModal() {
   const btn = S.phase === 'gameEnd'
     ? (S.you === S.hostId ? `<button class="btn go" id="again">لعبة جديدة</button>` : `<div class="wait">بانتظار المضيف…</div>`)
     : `<button class="btn go" id="next">الجولة التالية</button>`;
-  const exitBtn = `<button class="btn danger" data-exit>🚪 خروج</button>`;
   modal(`${head}<div class="sub" style="margin:0">${why}</div>
-    <table><tr><th>اللاعب</th><th>الجولة</th><th>المجموع</th></tr>${rows}</table>${btn}${exitBtn}`,
+    <table><tr><th>اللاعب</th><th>الجولة</th><th>المجموع</th></tr>${rows}</table>${btn}`,
     el => { el.querySelector('#next')?.addEventListener('click', () => send({ t: 'next' }));
             el.querySelector('#again')?.addEventListener('click', () => send({ t: 'again' })); });
 }
