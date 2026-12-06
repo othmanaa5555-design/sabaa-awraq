@@ -49,14 +49,14 @@ const sessions = new Map(); // token -> { room, pid }
 /* ---------- أدوات ---------- */
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const uid = () => crypto.randomBytes(6).toString('hex');
-const ACTION_AR = { freeze: 'تجميد', flip3: 'اسحب ثلاثاً', sc: 'فرصة ثانية' };
-const ACTION_EN = { freeze: 'Freeze', flip3: 'Flip Three', sc: 'Second Chance' };
+const ACTION_AR = { freeze: 'تجميد', triple: 'اسحب ثلاثاً', sc: 'فرصة ثانية' };
+const ACTION_EN = { freeze: 'Ice', triple: 'Triple Draw', sc: 'Shield' };
 
 function buildDeck() {
   const d = [{ k: 'n', v: 0 }];
   for (let v = 1; v <= 12; v++) for (let i = 0; i < v; i++) d.push({ k: 'n', v });
   for (const m of [2, 4, 6, 8, 10, 'x2']) d.push({ k: 'm', v: m });
-  for (const a of ['freeze', 'flip3', 'sc']) for (let i = 0; i < 3; i++) d.push({ k: 'a', v: a });
+  for (const a of ['freeze', 'triple', 'sc']) for (let i = 0; i < 3; i++) d.push({ k: 'a', v: a });
   return shuffle(d); // 94 بطاقة
 }
 const cardName = (c, en) => c.k === 'n' ? String(c.v) : c.k === 'm' ? (c.v === 'x2' ? '×2' : '+' + c.v) : (en ? ACTION_EN : ACTION_AR)[c.v];
@@ -81,7 +81,7 @@ function makeRoom() {
   const code = genCode(); if (!code) return null;
   const room = {
     code, players: [], phase: 'lobby', stage: 'deal', deck: [], discard: [],
-    turn: 0, dealer: -1, round: 0, pending: null, queue: [], over: null, flipper: null,
+    turn: 0, dealer: -1, round: 0, pending: null, queue: [], over: null, lucky: null,
     hostId: null, log: [], events: [], evId: 0, timer: null, deadline: null, lastRound: null, winner: null, cleanup: null,
     specs: [], locked: false, specAllow: true, votes: { again: new Set(), lobby: new Set() }, target: TARGET, turnMs: HUMAN_TURN_MS, chatOn: true, chat: [],
   };
@@ -109,7 +109,7 @@ const emit = (room, ev) => { room.events.push({ id: ++room.evId, ...ev }); if (r
 const log = (room, ar, en) => { room.log.push([ar, en || ar]); if (room.log.length > 30) room.log.shift(); };
 const isEn = x => !!(x && x.ws && x.ws.lang === 'en');
 
-const newSt = () => ({ busts: 0, flip7s: 0, freezes: 0, best: 0 });
+const newSt = () => ({ busts: 0, lucky7s: 0, freezes: 0, best: 0 });
 function addPlayer(room, name, bot = false) {
   const p = { id: uid(), token: uid() + uid(), name, bot, ws: null, connected: !bot, total: 0, wins: 0, wasHuman: false, nums: [], mods: [], sc: false, status: 'out', voice: false, muted: false, forced: false, st: newSt(), lastReact: 0, lastChat: 0 };
   room.players.push(p);
@@ -173,7 +173,7 @@ function applyCard(room, p, c) {
     if (p.nums.includes(c.v)) {
       if (p.sc) {
         p.sc = false; room.discard.push({ k: 'a', v: 'sc' }, c);
-        log(room, `🛡️ ${p.name} سحب ${c.v} مكرراً لكن «فرصة ثانية» أنقذته`, `🛡️ ${p.name} drew a duplicate ${c.v} but Second Chance saved them`); emit(room, { k: 'scsave', actor: p.id });
+        log(room, `🛡️ ${p.name} سحب ${c.v} مكرراً لكن «فرصة ثانية» أنقذته`, `🛡️ ${p.name} drew a duplicate ${c.v} but Shield saved them`); emit(room, { k: 'scsave', actor: p.id });
       } else {
         log(room, `💥 ${p.name} سحب ${c.v} مكرراً وخسر الجولة`, `💥 ${p.name} drew a duplicate ${c.v} and busted`); emit(room, { k: 'bust', actor: p.id }); p.st.busts++;
         room.discard.push(c);
@@ -182,7 +182,7 @@ function applyCard(room, p, c) {
       }
     } else {
       p.nums.push(c.v);
-      if (p.nums.length >= 7) { room.over = 'flip7'; room.flipper = p.id; log(room, `🎉 ${p.name} حقق Flip 7!`, `🎉 ${p.name} got Flip 7!`); emit(room, { k: 'flip7', actor: p.id }); p.st.flip7s++; }
+      if (p.nums.length >= 7) { room.over = 'lucky7'; room.lucky = p.id; log(room, `🎉 ${p.name} حقق سبعة كاملة!`, `🎉 ${p.name} got Lucky Seven!`); emit(room, { k: 'lucky7', actor: p.id }); p.st.lucky7s++; }
     }
   } else if (c.k === 'm') {
     p.mods.push(c.v);
@@ -190,7 +190,7 @@ function applyCard(room, p, c) {
     if (!p.sc) p.sc = true;
     else {
       const other = room.players.find(q => q.id !== p.id && q.status === 'active' && !q.sc);
-      if (other) { other.sc = true; log(room, `🛡️ ${p.name} أعطى «فرصة ثانية» إلى ${other.name}`, `🛡️ ${p.name} gave Second Chance to ${other.name}`); emit(room, { k: 'scgive', actor: p.id, target: other.id }); }
+      if (other) { other.sc = true; log(room, `🛡️ ${p.name} أعطى «فرصة ثانية» إلى ${other.name}`, `🛡️ ${p.name} gave Shield to ${other.name}`); emit(room, { k: 'scgive', actor: p.id, target: other.id }); }
       else room.discard.push(c);
     }
   } else {
@@ -263,6 +263,8 @@ function purgeRemoved(room) {
 }
 function startGame(room) {
   room.deck = buildDeck(); room.discard = []; room.dealer = -1; room.round = 0;
+  room.queue = []; room.pending = null;
+  room.players.forEach(p => { p.nums = []; p.mods = []; p.sc = false; });   // أوراق اللعبة السابقة لا تُنقل إلى المكدس الجديد (كانت تُكرِّر البطاقات)
   room.players.forEach(p => { p.total = 0; p.st = newSt(); }); room.winner = null;
   startRound(room);
 }
@@ -280,7 +282,8 @@ function toLobby(room) {
 }
 function startRound(room) {
   for (const p of room.players) discardHand(room, p);
-  room.round++; room.over = null; room.flipper = null; room.queue = []; room.pending = null;
+  for (const q of room.queue) room.discard.push({ k: 'a', v: q.card });   // بطاقات أكشن معلّقة عند انتهاء الجولة لا تضيع
+  room.round++; room.over = null; room.lucky = null; room.queue = []; room.pending = null;
   room.stage = 'deal'; room.phase = 'playing'; room.lastRound = null;
   if (room.deck.length < 20 && room.discard.length) { room.deck = shuffle(room.deck.concat(room.discard)); room.discard = []; }
   room.dealer = (room.dealer + 1) % room.players.length;
@@ -299,9 +302,9 @@ function endRound(room) {
   const scores = room.players.map(p => {
     const s = roundScore(p);
     p.total += s; if (s > p.st.best) p.st.best = s;
-    return { id: p.id, score: s, busted: p.status === 'busted', flip7: room.flipper === p.id };
+    return { id: p.id, score: s, busted: p.status === 'busted', lucky7: room.lucky === p.id };
   });
-  room.lastRound = { reason: room.over || 'done', flipper: room.flipper, scores };
+  room.lastRound = { reason: room.over || 'done', lucky: room.lucky, scores };
   const top = Math.max(...room.players.map(p => p.total));
   const leaders = room.players.filter(p => p.total === top);
   if (top >= room.target && leaders.length === 1) { room.phase = 'gameEnd'; room.votes = { again: new Set(), lobby: new Set() }; room.winner = leaders[0].id; leaders[0].wins = (leaders[0].wins || 0) + 1; }

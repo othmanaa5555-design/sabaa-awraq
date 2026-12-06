@@ -160,16 +160,16 @@ html[data-theme=night]{--bgimg:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%
 html[data-theme=gold]{--bgimg:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2260%22%20height%3D%2260%22%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23d9b36a%22%20stroke-opacity%3D%22.16%22%20stroke-width%3D%221%22%3E%3Cpath%20d%3D%22M30%204l6%2014%2014-6-6%2014%2014%206-14%206%206%2014-14-6-6%2014-6-14-14%206%206-14-14-6%2014-6-6-14%2014%206z%22/%3E%3C/g%3E%3C/svg%3E"),radial-gradient(800px 520px at 50% -10%,#4a3022 0,#2a1a12 65%,#1d120c 100%);--bar:#34211a;--bar2:#2c1b14;--card:#412a1f;--me:#503326;--pill:#503326;--sheet:#412a1f;--bd:#6a4630;--panel:#34211acc;--acc:#d9b36a;--accg:#d9b36a44;--btn:#a9742a;--btn2:#7a521c;--txt:#f7ecdc}
 html[data-theme=ocean]{--bgimg:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2280%22%20height%3D%2224%22%3E%3Cpath%20d%3D%22M0%2012q10-8%2020%200t20%200%2020%200%2020%200%22%20fill%3D%22none%22%20stroke%3D%22%237fd8d433%22%20stroke-width%3D%221.2%22/%3E%3C/svg%3E"),radial-gradient(800px 520px at 50% 0,#176a70 0,#0b3a40 55%,#072a2f 100%);--bar:#0c3a40;--bar2:#0a3036;--card:#10484f;--me:#175b63;--pill:#175b63;--sheet:#10484f;--bd:#1f7a80;--panel:#0c3a40cc;--acc:#6fe0d2;--accg:#6fe0d244;--btn:#1f8a86;--btn2:#146560;--txt:#e8fbfa}
 
-/* ===== عدّاد Flip 7 ===== */
-.f7row{display:flex;align-items:center;gap:7px;margin:2px 0 6px;font-size:.78rem}
-.f7dots{display:flex;gap:4px;direction:ltr}
-.f7dots i{width:13px;height:13px;border-radius:50%;border:1.5px solid var(--acc);opacity:.4}
-.f7dots i.on{background:var(--acc);opacity:1}
-.f7row span{opacity:.85}
+/* ===== عدّاد السبعة ===== */
+.sevrow{display:flex;align-items:center;gap:7px;margin:2px 0 6px;font-size:.78rem}
+.sevdots{display:flex;gap:4px;direction:ltr}
+.sevdots i{width:13px;height:13px;border-radius:50%;border:1.5px solid var(--acc);opacity:.4}
+.sevdots i.on{background:var(--acc);opacity:1}
+.sevrow span{opacity:.85}
 .pt.hot{border-color:var(--acc);box-shadow:0 0 16px var(--accg)}
-.pt.hot .f7dots i:not(.on){opacity:1;animation:pulse 1s infinite}
-.pt.hot .f7row span{color:var(--acc);font-weight:800;opacity:1}
-.pt.off .f7row{opacity:.45}
+.pt.hot .sevdots i:not(.on){opacity:1;animation:pulse 1s infinite}
+.pt.hot .sevrow span{color:var(--acc);font-weight:800;opacity:1}
+.pt.off .sevrow{opacity:.45}
 @keyframes pulse{50%{background:var(--accg)}}
 /* ===== السجل: ورقة سفلية ===== */
 .ticker{cursor:pointer;position:relative;padding-inline-end:76px}
@@ -197,8 +197,8 @@ html[data-theme=ocean]{--bgimg:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%
   .table.compact .pt .hd{font-size:.8rem;gap:5px;margin-bottom:2px}
   .table.compact .pt .hd .tag{padding:0 6px;font-size:.68rem}
   .table.compact .prog{display:none}
-  .table.compact .f7row{font-size:.66rem;gap:5px;margin:2px 0 4px}
-  .table.compact .f7dots{gap:2px}.table.compact .f7dots i{width:8px;height:8px;border-width:1px}
+  .table.compact .sevrow{font-size:.66rem;gap:5px;margin:2px 0 4px}
+  .table.compact .sevdots{gap:2px}.table.compact .sevdots i{width:8px;height:8px;border-width:1px}
   .table.compact .hand{gap:3px;min-height:26px;flex-wrap:nowrap}
   .table.compact .card{width:19px;height:27px;font-size:.68rem;border-radius:4px;border-width:1px}
   .table.compact .card.a{font-size:.6rem}
@@ -208,7 +208,7 @@ html[data-theme=ocean]{--bgimg:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%
   .crowd .bar{padding:6px 10px 8px;gap:5px}.crowd .bar .info{font-size:.8rem}
   .crowd .bar .pt{padding:5px 8px}.crowd .bar .pt .prog{display:none}.crowd .bar .pt .hd{margin-bottom:0}
   .crowd .bar .me .card{width:30px;height:42px;font-size:1.1rem;border-radius:6px}
-  .crowd .bar .f7row{margin:1px 0 4px}.crowd .bar .wait{padding:4px}
+  .crowd .bar .sevrow{margin:1px 0 4px}.crowd .bar .wait{padding:4px}
   .crowd .bar .row button{padding:12px 8px;font-size:1.1rem}
 }
 
@@ -309,28 +309,30 @@ html[dir=ltr] .pt .hd .nm{text-align:left}
 <div id="banner"></div>
 <div id="audios"></div>
 <script>
+/* ترحيل مفاتيح التخزين القديمة */
+['token', 'name', 'theme', 'lang', 'fs', 'anim', 'hand', 'keys', 'snd'].forEach(k => { const o = localStorage['f7' + k]; if (o != null) { if (localStorage['sv' + k] == null) localStorage['sv' + k] = o; localStorage.removeItem('f7' + k); } });
 const $app = document.getElementById('app');
 /* ---------- اللغة ---------- */
-let lang = localStorage.f7lang === 'en' ? 'en' : 'ar';
+let lang = localStorage.svlang === 'en' ? 'en' : 'ar';
 const tr = (ar, en) => lang === 'en' ? en : ar;
-const ACT = { freeze: ['تجميد 🧊', 'Freeze 🧊'], flip3: ['اسحب ثلاثاً 🃏', 'Flip Three 🃏'], sc: ['فرصة ثانية 🛡️', 'Second Chance 🛡️'] };
+const ACT = { freeze: ['تجميد 🧊', 'Ice 🧊'], triple: ['اسحب ثلاثاً 🃏', 'Triple Draw 🃏'], sc: ['فرصة ثانية 🛡️', 'Shield 🛡️'] };
 const actName = k => ACT[k][lang === 'en' ? 1 : 0];
 const STAT = { busted: ['💥 خسر', '💥 Bust'], stayed: ['✋ توقف', '✋ Stayed'], frozen: ['🧊 مجمّد', '🧊 Frozen'] };
 const stName = k => STAT[k] ? STAT[k][lang === 'en' ? 1 : 0] : '';
 function applyLang() { const h = document.documentElement; h.lang = lang; h.dir = lang === 'en' ? 'ltr' : 'rtl'; document.title = tr('سبع ورقات', 'Seven Cards'); }
-function setLang(l) { lang = l; localStorage.f7lang = l; applyLang(); if (ws && ws.readyState === 1) send({ t: 'lang' }); render(); }
+function setLang(l) { lang = l; localStorage.svlang = l; applyLang(); if (ws && ws.readyState === 1) send({ t: 'lang' }); render(); }
 /* حركة البطاقات واليد الواحدة */
-let animOn = localStorage.f7anim ? localStorage.f7anim === '1' : !matchMedia('(prefers-reduced-motion: reduce)').matches;
-function setAnim(v) { animOn = v; localStorage.f7anim = v ? '1' : '0'; render(); }
-let hand = ['r', 'l'].includes(localStorage.f7hand) ? localStorage.f7hand : '';
-function setHand(v) { hand = v; localStorage.f7hand = v; applyHand(); render(); }
+let animOn = localStorage.svanim ? localStorage.svanim === '1' : !matchMedia('(prefers-reduced-motion: reduce)').matches;
+function setAnim(v) { animOn = v; localStorage.svanim = v ? '1' : '0'; render(); }
+let hand = ['r', 'l'].includes(localStorage.svhand) ? localStorage.svhand : '';
+function setHand(v) { hand = v; localStorage.svhand = v; applyHand(); render(); }
 function applyHand() { if (hand) document.body.dataset.hand = hand; else delete document.body.dataset.hand; }
 /* حجم الخط */
 const FS = [['أ-', 'A-', .9], ['أ', 'A', 1], ['أ+', 'A+', 1.15], ['أ++', 'A++', 1.3]];
-let fsz = +localStorage.f7fs || 1;
-function setFs(v) { fsz = v; localStorage.f7fs = v; document.documentElement.style.setProperty('--fs', v); render(); }
+let fsz = +localStorage.svfs || 1;
+function setFs(v) { fsz = v; localStorage.svfs = v; document.documentElement.style.setProperty('--fs', v); render(); }
 document.documentElement.style.setProperty('--fs', fsz);
-let ws, S = null, token = localStorage.f7token || '', errMsg = '', prevCount = {}, lastRound = 0;
+let ws, S = null, token = localStorage.svtoken || '', errMsg = '', prevCount = {}, lastRound = 0;
 let lastEv = null, fx = null, menuOpen = null, logSeen = 0, offer = null;
 const logCls = l => /^—/.test(l) ? 'rd' : /💥/.test(l) ? 'bust' : /🎉/.test(l) ? 'win' : /🧊|🃏|🛡️/.test(l) ? 'act' : /🚫|👑|🔀/.test(l) ? 'sys' : '';
 function logModal() {
@@ -341,10 +343,10 @@ function logModal() {
 }
 const THEMES = [['dark', 'البنفسجي الهادئ', '#2a2650', '#1a1830', 'Calm Violet'], ['green', 'الأخضر الهادئ', '#1f4636', '#173a2b', 'Calm Green'], ['night', 'الليل الهادئ', '#1a2f56', '#101c36', 'Calm Night'],
   ['gold', 'الذهبي الدافئ', '#412a1f', '#2a1a12', 'Warm Gold'], ['ocean', 'المحيط الهادئ', '#10484f', '#0b3a40', 'Calm Ocean'], ['minimal', 'الفحمي البسيط', '#222733', '#0f1115', 'Minimal Charcoal']];
-let theme = THEMES.some(t => t[0] === localStorage.f7theme) ? localStorage.f7theme : 'dark';
+let theme = THEMES.some(t => t[0] === localStorage.svtheme) ? localStorage.svtheme : 'dark';
 function applyTheme() { document.documentElement.dataset.theme = theme; document.querySelector('meta[name=theme-color]').content = THEMES.find(t => t[0] === theme)[3]; }
 const nextTheme = () => THEMES[(THEMES.findIndex(t => t[0] === theme) + 1) % THEMES.length][0];
-function setTheme(t) { theme = t; localStorage.f7theme = t; applyTheme(); render(); }
+function setTheme(t) { theme = t; localStorage.svtheme = t; applyTheme(); render(); }
 applyTheme(); applyLang(); applyHand();
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pname = id => { const p = S && S.players.find(x => x.id === id); return p ? p.name : '?'; };
@@ -366,7 +368,7 @@ function connect() {
     lastSeen = Date.now();
     const m = JSON.parse(e.data);
     if (m.t === 'pong') { clearTimeout(pongT); pongT = null; }
-    else if (m.t === 'joined') { offer = null; token = m.token; localStorage.f7token = token; history.replaceState(null, '', '?room=' + m.code); chatLog = []; chatUnread = 0; }
+    else if (m.t === 'joined') { offer = null; token = m.token; localStorage.svtoken = token; history.replaceState(null, '', '?room=' + m.code); chatLog = []; chatUnread = 0; }
     else if (m.t === 'state') { onState(m.s); }
     else if (m.t === 'rtc') { onRtc(m); }
     else if (m.t === 'react') { showReact(m); }
@@ -383,7 +385,7 @@ function connect() {
     setTimeout(connect, Math.min(5000, 1000 + retry++ * 800));
   };
 }
-function leaveLocal() { offer = null; S = null; lastEv = null; menuOpen = null; renaming = false; voiceLeave(true); token = ''; localStorage.removeItem('f7token'); history.replaceState(null, '', location.pathname); chatLog = []; chatUnread = 0; syncWake(); }
+function leaveLocal() { offer = null; S = null; lastEv = null; menuOpen = null; renaming = false; voiceLeave(true); token = ''; localStorage.removeItem('svtoken'); history.replaceState(null, '', location.pathname); chatLog = []; chatUnread = 0; syncWake(); }
 // عند العودة من تطبيق آخر: نتأكد أن الاتصال حيّ وإلا نعيده فوراً
 function probe() {
   if (!ws || ws.readyState > 1) { retry = 0; return connect(); }
@@ -396,7 +398,7 @@ function probe() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { probe(); syncWake(); } });
 addEventListener('online', probe); addEventListener('pageshow', probe);
 const send = o => { if (ws && ws.readyState === 1) return ws.send(JSON.stringify({ ...o, lang })); errMsg = tr('جارٍ الاتصال بالخادم… انتظر قليلاً ثم أعد المحاولة', 'Connecting to the server… wait a moment and retry'); render(); };
-const myName = () => (document.getElementById('name')?.value || localStorage.f7name || '').trim();
+const myName = () => (document.getElementById('name')?.value || localStorage.svname || '').trim();
 /* منع إطفاء الشاشة أثناء الغرفة */
 let wake = null;
 async function syncWake() {
@@ -406,8 +408,11 @@ async function syncWake() {
   } catch { wake = null; }
 }
 
+let endAt = 0;   // انتظار قصير بعد انتهاء الجولة لنرى آخر بطاقة قبل نافذة النتائج
+const endWaiting = () => Date.now() < endAt;
 function onState(s) {
   sfxFromState(S, s);
+  if (S && S.phase === 'playing' && (s.phase === 'roundEnd' || s.phase === 'gameEnd')) { endAt = Date.now() + (s.phase === 'gameEnd' ? 2600 : 2200); setTimeout(() => { if (S && S.phase !== 'playing' && S.phase !== 'lobby' && !menuOpen) render(); }, (s.phase === 'gameEnd' ? 2600 : 2200) + 50); }
   S = s; errMsg = '';
   const mine = s.players.find(p => p.id === s.you); V.forced = !!(mine && mine.forced);
   if (V.on && V.forced && !V.muted) { V.muted = true; V.stream?.getAudioTracks().forEach(t => t.enabled = false); send({ t: 'voice', on: true, muted: true }); toast(tr('🔇 المضيف كتم ميكروفونك', '🔇 The host muted your mic')); }
@@ -429,12 +434,12 @@ function nextBanner() {
   let txt = '', cls = '';
   switch (ev.k) {
     case 'freeze': txt = self ? tr('🧊 جمّدت نفسك وحفظت نقاطك', '🧊 You froze yourself and banked your points') : toMe ? tr(`🧊 ${A} جمّدك! خرجت من الجولة`, `🧊 ${A} froze you! You are out of the round`) : ev.actor === me ? tr(`🧊 جمّدت ${T}`, `🧊 You froze ${T}`) : tr(`🧊 ${A} جمّد ${T}`, `🧊 ${A} froze ${T}`); cls = toMe ? 'bad' : ''; break;
-    case 'flip3': txt = self ? tr('🃏 ستسحب 3 بطاقات', '🃏 You will draw 3 cards') : toMe ? tr(`🃏 ${A} اختارك لسحب 3 بطاقات!`, `🃏 ${A} picked you to draw 3 cards!`) : ev.actor === me ? tr(`🃏 ${T} سيسحب 3 بطاقات`, `🃏 ${T} will draw 3 cards`) : tr(`🃏 ${A} اختار ${T} لسحب 3 بطاقات`, `🃏 ${A} picked ${T} to draw 3 cards`); cls = toMe ? 'bad' : ''; break;
-    case 'scgive': txt = ev.target === me ? tr(`🛡️ ${A} أعطاك «فرصة ثانية»`, `🛡️ ${A} gave you Second Chance`) : tr(`🛡️ ${A} أعطى «فرصة ثانية» إلى ${T}`, `🛡️ ${A} gave Second Chance to ${T}`); cls = ev.target === me ? 'good' : ''; break;
-    case 'scsave': txt = ev.actor === me ? tr('🛡️ «فرصة ثانية» أنقذتك!', '🛡️ Second Chance saved you!') : tr(`🛡️ «فرصة ثانية» أنقذت ${A}`, `🛡️ Second Chance saved ${A}`); cls = ev.actor === me ? 'good' : ''; break;
+    case 'triple': txt = self ? tr('🃏 ستسحب 3 بطاقات', '🃏 You will draw 3 cards') : toMe ? tr(`🃏 ${A} اختارك لسحب 3 بطاقات!`, `🃏 ${A} picked you to draw 3 cards!`) : ev.actor === me ? tr(`🃏 ${T} سيسحب 3 بطاقات`, `🃏 ${T} will draw 3 cards`) : tr(`🃏 ${A} اختار ${T} لسحب 3 بطاقات`, `🃏 ${A} picked ${T} to draw 3 cards`); cls = toMe ? 'bad' : ''; break;
+    case 'scgive': txt = ev.target === me ? tr(`🛡️ ${A} أعطاك «فرصة ثانية»`, `🛡️ ${A} gave you Shield`) : tr(`🛡️ ${A} أعطى «فرصة ثانية» إلى ${T}`, `🛡️ ${A} gave Shield to ${T}`); cls = ev.target === me ? 'good' : ''; break;
+    case 'scsave': txt = ev.actor === me ? tr('🛡️ «فرصة ثانية» أنقذتك!', '🛡️ Shield saved you!') : tr(`🛡️ «فرصة ثانية» أنقذت ${A}`, `🛡️ Shield saved ${A}`); cls = ev.actor === me ? 'good' : ''; break;
     case 'bust': txt = ev.actor === me ? tr('💥 خسرت الجولة', '💥 You busted') : tr(`💥 ${A} خسر الجولة`, `💥 ${A} busted`); cls = ev.actor === me ? 'bad' : ''; break;
     case 'host': txt = ev.actor === me ? tr('👑 أنت المضيف الآن', '👑 You are the host now') : tr(`👑 ${A} أصبح المضيف`, `👑 ${A} is now the host`); cls = ev.actor === me ? 'good' : ''; break;
-    case 'flip7': txt = ev.actor === me ? tr('🎉 حققت 7 بطاقات! (+15)', '🎉 You got 7 cards! (+15)') : tr(`🎉 ${A} حقق 7 بطاقات!`, `🎉 ${A} got 7 cards!`); cls = ev.actor === me ? 'good' : ''; break;
+    case 'lucky7': txt = ev.actor === me ? tr('🎉 حققت 7 بطاقات! (+15)', '🎉 You got 7 cards! (+15)') : tr(`🎉 ${A} حقق 7 بطاقات!`, `🎉 ${A} got 7 cards!`); cls = ev.actor === me ? 'good' : ''; break;
   }
   const b = document.getElementById('banner');
   b.textContent = txt; b.className = 'show ' + cls;
@@ -556,7 +561,7 @@ function bindVoice() {
   document.querySelectorAll('[data-give]').forEach(b => b.onclick = () => { menuOpen = 'give:' + b.dataset.give; render(); });
   document.querySelectorAll('[data-kick]').forEach(b => b.onclick = () => { menuOpen = 'kick:' + b.dataset.kick; render(); });
   document.querySelectorAll('[data-do]').forEach(b => b.onclick = () => { const [k, id] = b.dataset.do.split(':'); menuOpen = null; send({ t: k === 'give' ? 'transferhost' : 'kick', id }); render(); });
-  const saveRn = () => { const v = document.getElementById('rn')?.value.trim(); renaming = false; if (v) { localStorage.f7name = v; send({ t: 'rename', name: v }); } render(); };
+  const saveRn = () => { const v = document.getElementById('rn')?.value.trim(); renaming = false; if (v) { localStorage.svname = v; send({ t: 'rename', name: v }); } render(); };
   document.querySelector('[data-rn-edit]')?.addEventListener('click', () => { renaming = true; render(); const i = document.getElementById('rn'); i?.focus(); i?.select(); });
   document.querySelector('[data-rn-save]')?.addEventListener('click', saveRn);
   document.querySelector('[data-rn-cancel]')?.addEventListener('click', () => { renaming = false; render(); });
@@ -582,7 +587,7 @@ function bindVoice() {
 
 
 /* ---------- المؤثرات الصوتية (مولّدة بـ Web Audio، بلا ملفات) ---------- */
-const AU = { mode: +(localStorage.f7snd ?? 1) ? 1 : 0, ctx: null, master: null, noiseBuf: null }; // 0 صامت، 1 مؤثرات
+const AU = { mode: +(localStorage.svsnd ?? 1) ? 1 : 0, ctx: null, master: null, noiseBuf: null }; // 0 صامت، 1 مؤثرات
 function ac() {
   if (!AU.ctx) {
     AU.ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -630,7 +635,7 @@ const SFX = {
 };
 const sfx = (n, ...a) => { if (AU.mode) try { SFX[n](...a); } catch {} };
 
-function applySound() { localStorage.f7snd = AU.mode; }
+function applySound() { localStorage.svsnd = AU.mode; }
 function soundCycle() { AU.mode = AU.mode ? 0 : 1; ac(); applySound(); sfx('click'); render(); }
 const SND_ICON = ['🔇', '🔊'], SND_TIP = () => [tr('المؤثرات متوقفة', 'Sound effects off'), tr('المؤثرات الصوتية تعمل', 'Sound effects on')];
 function soundBtn() { return `<button class="vbtn" data-v="snd" title="${SND_TIP()[AU.mode]}">${SND_ICON[AU.mode]}</button>`; }
@@ -664,7 +669,7 @@ function sfxFromState(o, n) {
   }
 }
 function sfxEvent(ev, toMe) {
-  const m = { freeze: 'freeze', flip3: 'whoosh', scgive: 'shield', scsave: 'shield', bust: 'bust', flip7: 'fanfare', host: 'chime' }[ev.k];
+  const m = { freeze: 'freeze', triple: 'whoosh', scgive: 'shield', scsave: 'shield', bust: 'bust', lucky7: 'fanfare', host: 'chime' }[ev.k];
   if (m) sfx(m);
   if (toMe) setTimeout(() => sfx('warn'), 250);
 }
@@ -727,7 +732,7 @@ if ('serviceWorker' in navigator) addEventListener('load', () => navigator.servi
 /* ---------- اختصارات لوحة المفاتيح (قابلة للتخصيص) ---------- */
 const KB_DEF = { hit: 'KeyH', stay: 'KeyS', next: 'Enter', chat: 'KeyC', react: 'KeyE', log: 'KeyL', menu: 'KeyM' };
 const KB_LBL = { hit: ['سحب بطاقة', 'Draw a card'], stay: ['توقف', 'Stay'], next: ['الجولة التالية', 'Next round'], chat: ['فتح الدردشة', 'Open chat'], react: ['لوحة الإيموجي', 'Emoji panel'], log: ['سجل اللعب', 'Game log'], menu: ['القائمة', 'Menu'] };
-let KB = { ...KB_DEF }; try { Object.assign(KB, JSON.parse(localStorage.f7keys || '{}')); } catch {}
+let KB = { ...KB_DEF }; try { Object.assign(KB, JSON.parse(localStorage.svkeys || '{}')); } catch {}
 let kbListen = null;
 const keyName = c => !c ? '—' : c === 'Space' ? 'Space' : c.replace(/^Key|^Digit|^Numpad/, '');
 function keysModal() {
@@ -745,7 +750,7 @@ addEventListener('keydown', e => {   // التقاط مفتاح جديد لإع�
   if (/^(Shift|Control|Alt|Meta)/.test(e.code)) return;
   for (const k in KB) if (KB[k] === e.code) KB[k] = '';   // لا مفتاح مكرر
   KB[kbListen] = e.code; kbListen = null;
-  localStorage.f7keys = JSON.stringify(KB); render();
+  localStorage.svkeys = JSON.stringify(KB); render();
 }, true);
 const kbHint = () => `<kbd>${keyName(KB.hit)}</kbd> ${tr('سحب', 'draw')} · <kbd>${keyName(KB.stay)}</kbd> ${tr('توقف', 'stay')}<br><kbd>1</kbd>…<kbd>9</kbd> ${tr('هدف البطاقة', 'card target')}<br><kbd>${keyName(KB.chat)}</kbd> ${tr('دردشة', 'chat')} · <kbd>${keyName(KB.react)}</kbd> ${tr('إيموجي', 'emoji')} · <kbd>${keyName(KB.log)}</kbd> ${tr('السجل', 'log')}`;
 
@@ -823,14 +828,14 @@ function home() {
   const code = new URLSearchParams(location.search).get('room') || '';
   $app.innerHTML = `<div class="center"><div class="panel">
     <h1>${lang === 'en' ? 'Seven <b>Cards</b>' : 'سبع <b>ورقات</b>'}</h1><div class="sub">${tr('لعبة ورق جماعية أونلاين مع محادثة صوتية', 'Online multiplayer card game with voice chat')}</div>
-    <input id="name" maxlength="14" placeholder="${tr('اسمك', 'Your name')}" value="${esc(localStorage.f7name || '')}">
+    <input id="name" maxlength="14" placeholder="${tr('اسمك', 'Your name')}" value="${esc(localStorage.svname || '')}">
     <button class="btn go" id="create">${tr('إنشاء غرفة', 'Create room')}</button>
     <div class="sub" style="margin:2px 0">${tr('— أو انضم إلى غرفة —', '— or join a room —')}</div>
     <input id="code" maxlength="4" placeholder="${tr('رمز الغرفة', 'Room code')}" value="${esc(code)}" style="letter-spacing:6px;text-transform:uppercase;direction:ltr">
     <button class="btn" id="join">${tr('انضمام', 'Join')}</button>
     <div class="err">${esc(errMsg)}</div>
     <div class="homebtns"><button class="vbtn" data-theme-cycle>🎨 ${tr('تبديل المظهر', 'Theme')}</button><button class="vbtn" data-lang="${lang === 'en' ? 'ar' : 'en'}">🌐 ${lang === 'en' ? 'العربية' : 'English'}</button>${installBtn()}</div></div></div>`;
-  const nm = () => { const n = myName(); localStorage.f7name = n; return n; };
+  const nm = () => { const n = myName(); localStorage.svname = n; return n; };
   document.getElementById('create').onclick = () => send({ t: 'create', name: nm() });
   document.getElementById('join').onclick = () => send({ t: 'join', name: nm(), code: document.getElementById('code').value });
   $app.querySelectorAll('input').forEach(i => i.onkeydown = e => { if (e.key === 'Enter') document.getElementById(code || document.getElementById('code').value ? 'join' : 'create').click(); });
@@ -897,7 +902,7 @@ function cardsHTML(p) {
   const list = [];
   for (const v of p.nums) list.push(`<div class="card n #" style="--h:${v * 27}">${v}</div>`);
   for (const v of p.mods) list.push(`<div class="card m #">${v === 'x2' ? '×2' : '+' + v}</div>`);
-  if (p.sc) list.push(`<div class="card a #" title="${tr('فرصة ثانية', 'Second Chance')}">🛡️</div>`);
+  if (p.sc) list.push(`<div class="card a #" title="${tr('فرصة ثانية', 'Shield')}">🛡️</div>`);
   const prev = prevCount[p.id] ?? list.length;
   const dim = p.status === 'busted' ? ' dim' : '';
   prevCount[p.id] = list.length;
@@ -912,11 +917,11 @@ function playerHTML(p) {
   const pct = Math.min(100, Math.round(p.total / S.target * 100));
   const lead = leadInfo();
   const live = !p.removed && (p.status === 'active' || !p.status), left = 7 - p.nums.length;
-  const f7 = `<div class="f7row"><div class="f7dots">${[0, 1, 2, 3, 4, 5, 6].map(i => `<i class="${i < p.nums.length ? 'on' : ''}"></i>`).join('')}</div><span>${left <= 0 ? '🎉 Flip 7!' : left === 1 && live ? tr('🔥 باقي 1', '🔥 1 left') : tr('باقي ', '') + left + tr('', ' left')}</span></div>`;
+  const sev = `<div class="sevrow"><div class="sevdots">${[0, 1, 2, 3, 4, 5, 6].map(i => `<i class="${i < p.nums.length ? 'on' : ''}"></i>`).join('')}</div><span>${left <= 0 ? '🎉 ' + tr('سبعة كاملة!', 'Lucky Seven!') : left === 1 && live ? tr('🔥 باقي 1', '🔥 1 left') : tr('باقي ', '') + left + tr('', ' left')}</span></div>`;
   return `<div class="pt ${p.id === S.you ? 'me' : ''} ${turn ? 'turn' : ''} ${live && left === 1 ? 'hot' : ''} ${live ? '' : 'off'}" data-pid="${p.id}">
     <div class="hd"><span class="nm">${turn ? '▶ ' : ''}${esc(p.name)}${p.id === S.you ? ' ' + tr('(أنت)', '(you)') : ''}${wb(p)}${p.bot ? ' 🤖' : !p.connected ? ' 📴' : ''}${vc}</span>
     ${lmBtn(p)}${hostMuteBtn(p)}${lead && lead.ids.includes(p.id) ? `<span class="tag crown">${tr('👑 متصدر', '👑 Leader')}</span>` : ''}${tag}<span class="score" title="${tr('نقاط هذه الجولة', 'Round points')}">${p.score}</span><span class="tag" title="${tr('المجموع', 'Total')}">∑ ${p.total}</span></div>
-    ${f7}<div class="prog"><i style="width:${pct}%"></i></div>${cardsHTML(p)}</div>`;
+    ${sev}<div class="prog"><i style="width:${pct}%"></i></div>${cardsHTML(p)}</div>`;
 }
 
 function game() {
@@ -931,7 +936,7 @@ function game() {
   let bar;
   if (myTurn) bar = `<div class="row"><button class="btn go" id="hit">${tr('سحب بطاقة', 'Draw a card')} <small>(${keyName(KB.hit)})</small></button><button class="btn stop" id="stay">${tr('توقف', 'Stay')} ${me.score} <small>(${keyName(KB.stay)})</small></button></div>`;
   else if (S.phase === 'playing' && actor) bar = `<div class="wait">${S.pending ? tr(`${esc(actor.name)} يختار هدف «${actName(S.pending.card)}»…`, `${esc(actor.name)} is choosing a target for “${actName(S.pending.card)}”…`) : tr(`دور ${esc(actor.name)}…`, `${esc(actor.name)}'s turn…`)}</div>`;
-  else bar = `<div class="wait">—</div>`;
+  else bar = `<div class="wait">${S.phase === 'roundEnd' || S.phase === 'gameEnd' ? tr('🏁 انتهت الجولة…', '🏁 Round over…') : '—'}</div>`;
 
   const ranks = S.players.slice().sort((a, b) => b.total - a.total).map(p => `<div class="rank"><span>${lead && lead.ids.includes(p.id) ? '👑 ' : ''}${esc(p.name)}${wb(p)}</span><b>${p.total}</b></div>`).join('');
   const logs = S.log.map(l => `<div class="ev ${logCls(l)}">${esc(l)}</div>`).join('');
@@ -961,7 +966,7 @@ function game() {
       return `<button class="btn ${id === S.you ? 'alt' : ''}" data-t="${id}"><span class="tn">${i + 1}. ${esc(p.name)}${id === S.you ? ' ' + tr('(أنت)', '(you)') : ''}</span><span class="ts"><small>${tr('الجولة', 'Round')}</small> <b>${p.score}</b><i>|</i><small>${tr('المجموع', 'Total')}</small> <b>${p.total}</b></span></button>`; }).join('')}`,
     el => el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => send({ t: 'target', id: b.dataset.t })));
 
-  if (S.phase === 'roundEnd') endModal(); else if (S.phase === 'gameEnd') winPage();
+  if (!endWaiting()) { if (S.phase === 'roundEnd') endModal(); else if (S.phase === 'gameEnd') winPage(); }
   overlays();
   tick();
 }
@@ -1025,7 +1030,7 @@ function statsHTML() {
     const names = ps.filter(p => p.st[key] === top).map(p => esc(p.name)).join(' · ');
     return `<div class="stat"><span class="si">${ico}</span><span class="sl">${tr(ar, en)}</span><span class="sn">${names}</span><b>${top}</b></div>`;
   };
-  const h = best('busts', '💥', 'أكثر خسارة للجولات', 'Most busts') + best('flip7s', '🎉', 'أكثر Flip 7', 'Most Flip 7s') + best('freezes', '🧊', 'أكثر تجميداً للآخرين', 'Most freezes') + best('best', '⭐', 'أعلى نقاط في جولة', 'Best single round');
+  const h = best('busts', '💥', 'أكثر خسارة للجولات', 'Most busts') + best('lucky7s', '🎉', 'أكثر سبعة كاملة', 'Most Lucky Sevens') + best('freezes', '🧊', 'أكثر تجميداً للآخرين', 'Most freezes') + best('best', '⭐', 'أعلى نقاط في جولة', 'Best single round');
   return h ? `<div class="lst stats"><div class="sub" style="margin:8px 0 0">${tr('📊 إحصائيات اللعبة', '📊 Game stats')}</div>${h}</div>` : '';
 }
 function winPage() {
@@ -1051,9 +1056,9 @@ function endModal() {
   const rows = S.players.slice().sort((a, b) => b.total - a.total).map(p => {
     const s = lr.scores.find(x => x.id === p.id);
     return `<tr class="${S.winner === p.id ? 'w' : ''}"><td>${S.winner === p.id ? '🏆 ' : ''}${esc(p.name)}</td>
-      <td>${s.busted ? '💥 0' : (s.flip7 ? '🎉 ' : '') + '+' + s.score}</td><td><b>${p.total}</b></td></tr>`;
+      <td>${s.busted ? '💥 0' : (s.lucky7 ? '🎉 ' : '') + '+' + s.score}</td><td><b>${p.total}</b></td></tr>`;
   }).join('');
-  const why = lr.reason === 'flip7' ? tr(`🎉 ${esc(by(lr.flipper).name)} حقق 7 بطاقات (+15)!`, `🎉 ${esc(by(lr.flipper).name)} got 7 cards (+15)!`) : lr.reason === 'nodeck' ? tr('نفدت البطاقات', 'The deck ran out') : tr('انتهت الجولة', 'Round over');
+  const why = lr.reason === 'lucky7' ? tr(`🎉 ${esc(by(lr.lucky).name)} حقق 7 بطاقات (+15)!`, `🎉 ${esc(by(lr.lucky).name)} got 7 cards (+15)!`) : lr.reason === 'nodeck' ? tr('نفدت البطاقات', 'The deck ran out') : tr('انتهت الجولة', 'Round over');
   const head = S.phase === 'gameEnd' ? `<h2>${tr('🏆 الفائز', '🏆 Winner')}: ${esc(by(S.winner).name)}</h2>` : `<h2>${tr('نهاية الجولة', 'End of round')} ${S.round}</h2>`;
   const btn = S.phase === 'gameEnd'
     ? (S.you === S.hostId ? `<button class="btn go" id="again">${tr('لعبة جديدة', 'New game')}</button>` : `<div class="wait">${tr('بانتظار المضيف…', 'Waiting for the host…')}</div>`)
@@ -1086,7 +1091,7 @@ function bindExtra() {
   document.querySelectorAll('[data-re]').forEach(b => b.onclick = () => sendReact(b.dataset.re));
   document.querySelectorAll('[data-keys]').forEach(b => b.onclick = () => { menuOpen = 'keys'; render(); });
   document.querySelectorAll('[data-kb]').forEach(b => b.onclick = () => { kbListen = b.dataset.kb; render(); });
-  document.querySelector('[data-kbreset]')?.addEventListener('click', () => { KB = { ...KB_DEF }; localStorage.removeItem('f7keys'); kbListen = null; render(); });
+  document.querySelector('[data-kbreset]')?.addEventListener('click', () => { KB = { ...KB_DEF }; localStorage.removeItem('svkeys'); kbListen = null; render(); });
   document.querySelectorAll('[data-install]').forEach(b => b.onclick = installApp);
   document.querySelectorAll('[data-chatm]').forEach(b => b.onclick = () => { S.chatOn = S.chatOn === false; b.classList.toggle('on', S.chatOn); send({ t: 'chaton', on: S.chatOn }); });
   document.querySelectorAll('[data-tgt]').forEach(b => b.onclick = () => send({ t: 'settings', target: +b.dataset.tgt, turnMs: S.turnMs }));
@@ -1106,7 +1111,7 @@ addEventListener('keydown', e => {
   if (c === KB.react && S.phase !== 'lobby') { reactOpen = !reactOpen; return render(); }
   if (c === KB.log && S.phase !== 'lobby') { menuOpen = 'log'; return render(); }
   if (S.spectator || S.phase === 'lobby') return;
-  if (S.phase === 'roundEnd' && (c === KB.next || c === 'Space' || c === 'Enter')) { e.preventDefault(); return send({ t: 'next' }); }
+  if (S.phase === 'roundEnd' && !endWaiting() && (c === KB.next || c === 'Space' || c === 'Enter')) { e.preventDefault(); return send({ t: 'next' }); }
   if (S.phase !== 'playing') return;
   if (S.pending && S.pending.actor === S.you && /^(Digit|Numpad)[1-9]$/.test(c)) { const id = S.pending.targets[+c.slice(-1) - 1]; if (id) send({ t: 'target', id }); return; }
   if (S.turn === S.you && !S.pending) {
