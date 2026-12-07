@@ -437,6 +437,16 @@ html[data-theme=olive]{--bgimg:radial-gradient(800px 520px at 50% -10%,#4a5326 0
 .wh:before{content:"";position:absolute;top:-.2em;left:50%;transform:translateX(-50%);border:.11em solid transparent;border-top:.2em solid #fff;border-bottom:0}
 .wh.s:after{content:"";position:absolute;inset:.3em;border-radius:50%;background:#4c1d95;border:.04em solid #fff}
 .xic .wh{font-size:1.5rem}
+.tA{--tc:#3b82f6;--tb:#1d3a6e}.tB{--tc:#f97316;--tb:#6b3410}
+.pt.tm{border-inline-start:5px solid var(--tc)}.tchip{font-size:.7rem;border-radius:99px;padding:1px 8px;background:var(--tb);color:var(--tc);font-weight:800;border:1px solid var(--tc);white-space:nowrap}
+.tbar{display:flex;gap:8px;padding:8px 12px;background:var(--bar2)}.tbox{flex:1;border-radius:12px;padding:6px 10px;background:var(--tb);border:1.5px solid var(--tc)}
+.tbox b{color:var(--tc);font-size:.8rem}.tbox .n{font-size:1.4rem;font-weight:900;line-height:1.1}.tbox .n small{font-size:.7rem;opacity:.75;font-weight:700}.tbox .pb{height:5px;border-radius:5px;background:#0004;margin-top:4px;overflow:hidden}.tbox .pb i{display:block;height:100%;background:var(--tc)}
+.tcols{display:flex;gap:10px}.tcol{flex:1;min-width:0;border-radius:14px;padding:8px;background:var(--tb);border:1.5px solid var(--tc);display:flex;flex-direction:column;gap:6px}
+.tcol h4{margin:0;color:var(--tc);text-align:center;font-size:.9rem}.tcol .pl{padding:6px 8px;gap:6px;background:#0003;flex-wrap:wrap}.tcol .pl .nm{font-size:.85rem;min-width:0;overflow:hidden;text-overflow:ellipsis}.tcol .pl small{font-size:.65rem}
+.note{font-size:.78rem;opacity:.8;text-align:center;padding:4px}.note.warn{color:#fbbf24;opacity:1}
+.te{background:var(--card);border-radius:14px;padding:10px;border:1.5px solid var(--tc);margin-bottom:2px}.te .tt{display:flex;align-items:center;gap:8px}.te .tt b{color:var(--tc)}.te .tt .tot{margin-inline-start:auto;font-size:1.3rem;font-weight:900}
+.te .ms{display:flex;flex-direction:column;gap:3px;margin-top:6px;font-size:.84rem}.te .ms>div{display:flex;justify-content:space-between}.te .ms i{font-style:normal}.te .dlt{font-weight:800;border-radius:99px;padding:1px 8px;background:#14532d;color:#86efac;font-size:.8rem}
+.te .pb{height:6px;border-radius:6px;background:#0004;margin-top:8px;overflow:hidden}.te .pb i{display:block;height:100%;background:var(--tc)}
 </style>
 </head>
 <body>
@@ -1049,11 +1059,17 @@ function shareRoom() {
 function copyCode() { if (!S) return; navigator.clipboard?.writeText(S.code); toast(tr('✔ تم نسخ الرمز ', '✔ Code copied ') + S.code); }
 const roomCard = () => `<div class="roombox"><div class="l">${tr('رمز الغرفة', 'Room code')}${S.locked ? tr(' · 🔒 مقفلة', ' · 🔒 locked') : ''}</div><div class="n">${esc(S.code)}</div>
   ${S.locked ? '' : `<div class="r2"><button class="btn" data-share>📤 ${tr('مشاركة الرابط', 'Share link')}</button><button class="btn alt" data-copy>📋 ${tr('نسخ الرمز', 'Copy code')}</button></div>`}</div>`;
+const TEAMS = [{ ic: '🔵', ar: 'الأزرق', en: 'Blue', c: 'tA' }, { ic: '🟠', ar: 'البرتقالي', en: 'Orange', c: 'tB' }];
+const isTeam = () => !!S && S.mode === 'team';
+const tName = t => TEAMS[t].ic + ' ' + tr(TEAMS[t].ar, TEAMS[t].en);
+const tMembers = t => S.players.filter(p => p.team === t && !p.removed);
+const tTotal = t => tMembers(t).reduce((a, p) => a + p.total, 0), tRound = t => tMembers(t).reduce((a, p) => a + p.score, 0);
+const teamsOk = () => { const a = tMembers(0).length, b = tMembers(1).length; return a === b && a >= 2 && a <= 4; };
 const hue = t => { let h = 0; for (const c of String(t)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 const av = p => `<span class="av" style="--h:${hue(p.name)}"><b>${esc([...String(p.name)][0] || '?')}</b></span>`;
 const wb = p => p.wins ? ` <small class="wn">🏆${p.wins}</small>` : '';
 const leadInfo = () => {
-  if (!S || S.phase === 'lobby') return null;
+  if (!S || S.phase === 'lobby' || isTeam()) return null;
   const top = Math.max(0, ...S.players.map(p => p.total)); if (!top) return null;
   const ids = S.players.filter(p => p.total === top).map(p => p.id);
   return { ids, top, names: S.players.filter(p => ids.includes(p.id)).map(p => p.name) };
@@ -1125,6 +1141,11 @@ function lobbySettings(host) {
     <div class="chips">${NEXTS.map(v => `<button class="chip ${S.nextMs === v ? 'sel' : ''}" data-nextms="${v}">${v ? v / 1000 + tr(' ث', 's') : tr('بدون', 'Off')}</button>`).join('')}</div></div>`;
 }
 let setOpen = false;
+const plRow = (p, me, team) => `<div class="pl" data-pid="${p.id}">${av(p)}${nameCell(p)}
+      ${lmBtn(p)}${hostMuteBtn(p)}<small>${p.forced ? '🔒 ' : p.voice ? (p.muted ? '🔇 ' : '🎙️ ') : ''}${p.bot ? tr('🤖 آلي', '🤖 Bot') : p.id === S.hostId ? tr('👑 المضيف', '👑 Host') : p.connected ? '' : tr('غير متصل', 'Offline')}</small>
+      ${team && me ? `<button class="x" data-tm="${p.id}:${1 - p.team}" title="${tr('نقل للفريق الآخر', 'Move to the other team')}">⇄</button>` : ''}
+      ${me && p.id !== S.you && !p.bot && p.connected ? `<button class="x give" data-give="${p.id}" title="${tr('نقل الإدارة إليه', 'Make host')}">👑</button>` : ''}
+      ${me && p.id !== S.you ? `<button class="x" data-k="${p.id}" title="${tr('طرد', 'Kick')}">✕</button>` : ''}</div>`;
 function lobby() {
   const me = S.you === S.hostId;
   const summary = `<span>🎯 ${S.target}</span><span>⏱ ${S.turnMs / 1000}${tr('ث', 's')}</span>${S.nextMs ? `<span>⏭ ${S.nextMs / 1000}${tr('ث', 's')}</span>` : ''}`;
@@ -1134,20 +1155,25 @@ function lobby() {
     <div class="roombig"><div class="l">${tr('رمز الغرفة', 'Room code')}${S.locked ? tr(' · 🔒 مقفلة', ' · 🔒 locked') : ''}</div><div class="n">${esc(S.code)}</div>
       ${S.locked ? '' : `<div class="r2"><button class="btn alt" data-copy>📋 ${tr('نسخ', 'Copy')}</button><button class="btn alt" id="share">📤 ${tr('مشاركة', 'Share')}</button></div>`}</div>
     <div class="homebtns">${chatBtn()}${soundBtn()}${voiceUI()}</div>
+    ${me ? `<div class="sub" style="margin:0">${tr('نمط اللعب', 'Game mode')}</div><div class="chips"><button class="chip ${!isTeam() ? 'sel' : ''}" data-mode="solo">👤 ${tr('فردي', 'Solo')}</button><button class="chip ${isTeam() ? 'sel' : ''}" data-mode="team">👥 ${tr('فرق', 'Teams')}</button></div>` : isTeam() ? `<div class="sub" style="margin:0">👥 ${tr('نمط الفرق', 'Team mode')}</div>` : ''}
     <div class="sub" style="margin:0">${tr('اللاعبون', 'Players')} (${S.players.length}/8)</div>
-    <div class="plist">${S.players.map(p => `<div class="pl" data-pid="${p.id}">${av(p)}${nameCell(p)}
-      ${lmBtn(p)}${hostMuteBtn(p)}<small>${p.forced ? '🔒 ' : p.voice ? (p.muted ? '🔇 ' : '🎙️ ') : ''}${p.bot ? tr('🤖 آلي', '🤖 Bot') : p.id === S.hostId ? tr('👑 المضيف', '👑 Host') : p.connected ? '' : tr('غير متصل', 'Offline')}</small>
-      ${me && p.id !== S.you && !p.bot && p.connected ? `<button class="x give" data-give="${p.id}" title="${tr('نقل الإدارة إليه', 'Make host')}">👑</button>` : ''}
-      ${me && p.id !== S.you ? `<button class="x" data-k="${p.id}" title="${tr('طرد', 'Kick')}">✕</button>` : ''}</div>`).join('')}</div>
+    ${isTeam() ? `<div class="tcols">${[0, 1].map(t => `<div class="tcol ${TEAMS[t].c}"><h4>${tName(t)} (${tMembers(t).length})</h4>${tMembers(t).map(p => plRow(p, me, true)).join('') || `<div class="note">${tr('لا لاعبين', 'No players')}</div>`}</div>`).join('')}</div>
+      ${me ? `<div class="row"><button class="btn alt" data-trand style="padding:10px;font-size:.9rem">🎲 ${tr('توزيع عشوائي', 'Shuffle teams')}</button><button class="btn alt" data-tswap style="padding:10px;font-size:.9rem">⇄ ${tr('تبديل الفريقين', 'Swap teams')}</button></div>` : ''}
+      <div class="note ${teamsOk() ? '' : 'warn'}">${teamsOk() ? tr('الفريقان متساويان ✓', 'Teams are even ✓') : tr('⚠️ يلزم فريقان متساويان من 2 إلى 4 لاعبين لكل فريق', '⚠️ Needs two equal teams of 2 to 4 players each')}</div>`
+      : `<div class="plist">${S.players.map(p => plRow(p, me, false)).join('')}</div>`}
     ${lobbyExtra(me)}
     <details class="setd" ${setOpen ? 'open' : ''}><summary><span>⚙️ ${tr('إعدادات اللعبة', 'Game settings')}</span><small class="sm2">${summary}</small></summary>${lobbySettings(me)}</details>
     ${xs.length ? `<div class="xchips">${xs.map(e => `<span>${e[1]} ${e[2][lang === 'en' ? 1 : 0]}</span>`).join('')}</div>` : ''}
     <div class="lobar">${me ? `<button class="btn alt" id="bot" ${S.players.length >= 8 ? 'disabled' : ''}>${tr('+ آلي', '+ Bot')}</button>
-      <button class="btn go" id="start" ${S.players.length < 2 ? 'disabled' : ''}>${tr('ابدأ اللعب', 'Start game')} ▶</button>`
+      <button class="btn go" id="start" ${S.players.length < 2 || (isTeam() && !teamsOk()) ? 'disabled' : ''}>${tr('ابدأ اللعب', 'Start game')} ▶</button>`
       : `<div class="wait">${tr('بانتظار المضيف ليبدأ اللعبة…', 'Waiting for the host to start…')}</div>`}</div></div></div>`;
   document.getElementById('share')?.addEventListener('click', shareRoom);
   document.querySelector('.setd')?.addEventListener('toggle', e => { setOpen = e.target.open; });
   document.querySelectorAll('[data-k]').forEach(b => b.onclick = () => send({ t: 'kick', id: b.dataset.k }));
+  document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => send({ t: 'settings', target: S.target, turnMs: S.turnMs, nextMs: S.nextMs, mode: b.dataset.mode }));
+  document.querySelectorAll('[data-tm]').forEach(b => b.onclick = () => { const [id, t] = b.dataset.tm.split(':'); send({ t: 'team', id, team: +t }); });
+  document.querySelector('[data-trand]')?.addEventListener('click', () => send({ t: 'teamrand' }));
+  document.querySelector('[data-tswap]')?.addEventListener('click', () => send({ t: 'teamswap' }));
   document.querySelectorAll('[data-sv]').forEach(b => b.onclick = () => { const x = S.specs.find(y => y.id === b.dataset.sv); if (x) send({ t: 'specvoice', id: x.id, on: x.allow === false }); });
   document.querySelectorAll('[data-ks]').forEach(b => b.onclick = () => send({ t: 'kickspec', id: b.dataset.ks }));
   document.querySelectorAll('[data-lock]').forEach(b => b.onclick = () => send({ t: 'lock', on: !S.locked }));
@@ -1198,9 +1224,11 @@ function playerHTML(p) {
   const lead = leadInfo();
   const live = !p.removed && (p.status === 'active' || !p.status), left = 7 - p.nums.length;
   const sev = live && left <= 2 || left <= 0 ? `<div class="sevrow"><div class="sevdots">${[0, 1, 2, 3, 4, 5, 6].map(i => `<i class="${i < p.nums.length ? 'on' : ''}"></i>`).join('')}</div><span>${left <= 0 ? '🎉 ' + tr('سبعة كاملة!', 'Lucky Seven!') : tr('🔥 باقي ', '🔥 ') + left + tr('', ' left')}</span></div>` : '';
-  return `<div class="pt ${p.id === S.you ? 'me' : ''} ${turn ? 'turn' : ''} ${live && left === 1 ? 'hot' : ''} ${live ? '' : 'off'} ${!p.bot && !p.connected ? 'dc' : ''}" data-pid="${p.id}">
+  const myT = S.players.find(x => x.id === S.you)?.team, tm = isTeam() && p.team != null;
+  const tchip = tm ? `<span class="tchip">${p.id === S.you ? tName(p.team) : myT == null ? tName(p.team) : p.team === myT ? tr('🤝 شريكك', '🤝 Partner') : tr('خصم', 'Rival')}</span>` : '';
+  return `<div class="pt ${tm ? 'tm ' + TEAMS[p.team].c : ''} ${p.id === S.you ? 'me' : ''} ${turn ? 'turn' : ''} ${live && left === 1 ? 'hot' : ''} ${live ? '' : 'off'} ${!p.bot && !p.connected ? 'dc' : ''}" data-pid="${p.id}">
     <div class="hd">${av(p)}<span class="who"><span class="nm">${turn ? '▶ ' : ''}${esc(p.name)}${p.id === S.you ? ' ' + tr('(أنت)', '(you)') : ''}${wb(p)}${p.bot ? ' 🤖' : !p.connected ? ' 📴' : ''}${vc}</span>
-      <span class="tags">${lead && lead.ids.includes(p.id) ? `<span class="tag crown">👑</span>` : ''}${tag}${p.cut && p.status !== 'busted' ? `<span class="tag busted">✂️ ½</span>` : ''}${p.bonus && p.status !== 'busted' ? `<span class="tag ${p.bonus > 0 ? 'stayed' : 'busted'}">🎡 ${p.bonus > 0 ? '+' : '−'}${Math.abs(p.bonus)}</span>` : ''}${!p.bot && !p.connected && !p.removed ? `<span class="tag busted">${tr('📴 غير متصل', '📴 Offline')}</span>` : ''}</span></span>
+      <span class="tags">${tchip}${lead && lead.ids.includes(p.id) ? `<span class="tag crown">👑</span>` : ''}${tag}${p.cut && p.status !== 'busted' ? `<span class="tag busted">✂️ ½</span>` : ''}${p.bonus && p.status !== 'busted' ? `<span class="tag ${p.bonus > 0 ? 'stayed' : 'busted'}">🎡 ${p.bonus > 0 ? '+' : '−'}${Math.abs(p.bonus)}</span>` : ''}${!p.bot && !p.connected && !p.removed ? `<span class="tag busted">${tr('📴 غير متصل', '📴 Offline')}</span>` : ''}</span></span>
       ${lmBtn(p)}${hostMuteBtn(p)}<span class="sc" title="${tr('نقاط هذه الجولة', 'Round points')}"><b class="score">${p.score}</b><small class="tot" title="${tr('المجموع', 'Total')}">∑ ${p.total}</small></span></div>
     ${sev}${cardsHTML(p)}</div>`;
 }
@@ -1222,7 +1250,7 @@ function game() {
   else if (S.phase === 'playing' && actor) bar = `<div class="wait">${S.pending ? tr(`${esc(actor.name)} يختار هدف «${actName(S.pending.card)}»…`, `${esc(actor.name)} is choosing a target for “${actName(S.pending.card)}”…`) : tr(`دور ${esc(actor.name)}…`, `${esc(actor.name)}'s turn…`)}</div>`;
   else bar = `<div class="wait">${S.phase === 'roundEnd' || S.phase === 'gameEnd' ? tr('🏁 انتهت الجولة…', '🏁 Round over…') : '—'}</div>`;
 
-  const ranks = S.players.slice().sort((a, b) => b.total - a.total).map(p => `<div class="rank"><span>${lead && lead.ids.includes(p.id) ? '👑 ' : ''}${esc(p.name)}${wb(p)}</span><b>${p.total}</b></div>`).join('');
+  const ranks = isTeam() ? [0, 1].sort((a, b) => tTotal(b) - tTotal(a)).map(t => `<div class="rank"><span>${tName(t)}</span><b>${tTotal(t)}</b></div>`).join('') : S.players.slice().sort((a, b) => b.total - a.total).map(p => `<div class="rank"><span>${lead && lead.ids.includes(p.id) ? '👑 ' : ''}${esc(p.name)}${wb(p)}</span><b>${p.total}</b></div>`).join('');
   const logs = S.log.map(l => `<div class="ev ${logCls(l)}">${esc(l)}</div>`).join('');
   const fresh = S.log.length !== logSeen && menuOpen !== 'log';
   const qa = `<span class="qa">${chatBtn()}<button class="vbtn ${reactOpen ? 'on' : ''}" data-react title="${tr('إيموجي', 'Emoji')} (${keyName(KB.react)})">😀</button></span>`;
@@ -1232,6 +1260,7 @@ function game() {
     <div class="top"><span class="pill codep" data-share title="${tr('رمز الغرفة — اضغط للمشاركة', 'Room code — tap to share')}">${S.locked ? '🔒' : ''}${esc(S.code)}<span class="sh">📤</span></span><span class="pill">${tr('الجولة', 'Round')} ${S.round}</span><span class="pill" title="${tr('الهدف', 'Goal')}">🎯 ${S.target}</span>
       <span class="sp"></span>${S.spectator ? `<span class="pill specp">${tr('👁 مشاهد', '👁 Spectator')}</span>` : ''}<button class="vbtn" data-menu title="${tr('القائمة', 'Menu')}">⚙️</button></div>
     <div class="tline"><i id="tl"></i></div>
+    ${isTeam() ? `<div class="tbar">${[0, 1].map(t => `<div class="tbox ${TEAMS[t].c}"><b>${tName(t)}</b><div class="n">${tTotal(t)}<small dir="ltr"> +${tRound(t)}</small></div><div class="pb"><i style="width:${Math.min(100, Math.round(tTotal(t) / S.target * 100))}%"></i></div></div>`).join('')}</div>` : ''}
     <div class="ticker" data-log>${S.log.slice(-3).map(l => `<div>${esc(l)}</div>`).join('')}<span class="lg ${fresh ? 'new' : ''}">${tr('السجل ▲', 'Log ▲')}</span></div>
     <div class="table ${others.length >= 4 ? 'compact' : ''}">${others.map(playerHTML).join('')}</div>
     ${me ? `<div class="bar">${rpanel}<div class="info"><span class="vo">${voiceUI()}</span>${qa}</div>
@@ -1256,8 +1285,8 @@ function game() {
     const selP = tgtSel && S.players.find(x => x.id === tgtSel);
     modal(`<h2>${actName(S.pending.card)}</h2>${exd(S.pending.card)}<div class="sub" style="margin:0">${tr('اختر اللاعب ثم أكّد (أو اضغط رقمه ثم Enter)', 'Choose a player, then confirm (or press their number, then Enter)')}</div>
     ${S.pending.targets.map((id, i) => { const p = S.players.find(x => x.id === id);
-      return `<button class="btn ${id === S.you ? 'alt' : ''} ${id === tgtSel ? 'sel' : ''}" data-t="${id}"><span class="tn">${i + 1}. ${esc(p.name)}${id === S.you ? ' ' + tr('(أنت)', '(you)') : ''}${S.pending.card === 'swap' ? ' ' + swapDelta(p) : S.pending.card === 'cut' ? ` <span class="risk hi">−${p.score - Math.floor(p.score / 2)}</span>` : ''}</span><span class="ts"><small>${tr('الجولة', 'Round')}</small> <b>${p.score}</b><i>|</i><small>${tr('المجموع', 'Total')}</small> <b>${p.total}</b></span>${tgtHand(p)}</button>`; }).join('')}`
-    + `<button class="btn go" id="tconf" ${selP ? '' : 'disabled'}>${selP ? '✔ ' + tr('تأكيد', 'Confirm') + ': ' + actName(S.pending.card) + ' ← ' + esc(selP.name) : tr('اختر لاعباً أولاً', 'Pick a player first')}</button>`,
+      return `<button class="btn ${id === S.you ? 'alt' : ''} ${id === tgtSel ? 'sel' : ''}" data-t="${id}"><span class="tn">${i + 1}. ${esc(p.name)}${id === S.you ? ' ' + tr('(أنت)', '(you)') : ''}${isTeam() && id !== S.you && p.team === (S.players.find(x => x.id === S.you) || {}).team ? ` <span class="tchip">${tr('🤝 شريكك', '🤝 Partner')}</span>` : ''}${S.pending.card === 'swap' ? ' ' + swapDelta(p) : S.pending.card === 'cut' ? ` <span class="risk hi">−${p.score - Math.floor(p.score / 2)}</span>` : ''}</span><span class="ts"><small>${tr('الجولة', 'Round')}</small> <b>${p.score}</b><i>|</i><small>${tr('المجموع', 'Total')}</small> <b>${p.total}</b></span>${tgtHand(p)}</button>`; }).join('')}`
+    + `<button class="btn ${selP && isTeam() && selP.id !== S.you && selP.team === (S.players.find(x => x.id === S.you) || {}).team ? 'stop' : 'go'}" id="tconf" ${selP ? '' : 'disabled'}>${selP ? (isTeam() && selP.id !== S.you && selP.team === (S.players.find(x => x.id === S.you) || {}).team ? '⚠️ ' + tr('تأكيد على شريكك', 'Confirm on your partner') : '✔ ' + tr('تأكيد', 'Confirm')) + ': ' + actName(S.pending.card) + ' ← ' + esc(selP.name) : tr('اختر لاعباً أولاً', 'Pick a player first')}</button>`,
     el => { el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tgtSel = b.dataset.t; render(); });
             el.querySelector('#tconf')?.addEventListener('click', () => { if (tgtSel) send({ t: 'target', id: tgtSel }); }); });
   }
@@ -1342,11 +1371,12 @@ function statsHTML() {
 }
 function winPage() {
   const w = S.players.find(p => p.id === S.winner); if (!w) return;
-  const rows = S.players.slice().sort((a, b) => b.total - a.total).map((p, i) => `<div class="rw ${p.id === S.winner ? 'w' : ''}"><span class="md">${['🥇', '🥈', '🥉'][i] || i + 1}</span><span class="nm">${esc(p.name)}${p.id === S.you ? ' ' + tr('(أنت)', '(you)') : ''}${wb(p)}</span><b>${p.total}</b></div>`).join('');
+  const wt = isTeam() ? S.winnerTeam : null;
+  const rows = isTeam() ? [0, 1].sort((a, b) => tTotal(b) - tTotal(a)).map((t, i) => `<div class="rw ${t === wt ? 'w' : ''}"><span class="md">${['🥇', '🥈'][i]}</span><span class="nm">${tName(t)}<small style="opacity:.6"> · ${tMembers(t).map(p => esc(p.name)).join(' · ')}</small></span><b>${tTotal(t)}</b></div>`).join('') : S.players.slice().sort((a, b) => b.total - a.total).map((p, i) => `<div class="rw ${p.id === S.winner ? 'w' : ''}"><span class="md">${['🥇', '🥈', '🥉'][i] || i + 1}</span><span class="nm">${esc(p.name)}${p.id === S.you ? ' ' + tr('(أنت)', '(you)') : ''}${wb(p)}</span><b>${p.total}</b></div>`).join('');
   const conf = Array.from({ length: 26 }, (_, i) => `<i style="left:${(i * 37) % 100}%;background:${['#ffd24a', '#ff6b6b', '#6fe0d2', '#c9bdff'][i % 4]};animation-delay:${(i % 9) * .25}s;animation-duration:${3 + (i % 5) * .6}s"></i>`).join('');
   const d = document.createElement('div'); d.className = 'winpage';
   d.innerHTML = `<div class="conf">${conf}</div>
-    <div class="hero"><div class="tr">🏆</div><div class="subw">${tr(`الفائز بعد ${S.round} ${S.round === 1 ? 'جولة' : 'جولات'}`, `Winner after ${S.round} round${S.round === 1 ? '' : 's'}`)}</div><div class="winn">${esc(w.name)}${wb(w)}</div><div class="pts"><b>${w.total}</b> ${tr('نقطة', 'points')}</div></div>
+    <div class="hero"><div class="tr">🏆</div><div class="subw">${tr(`${isTeam() ? 'الفريق الفائز' : 'الفائز'} بعد ${S.round} ${S.round === 1 ? 'جولة' : 'جولات'}`, `Winner after ${S.round} round${S.round === 1 ? '' : 's'}`)}</div><div class="winn" ${wt != null ? `style="color:${wt ? '#f97316' : '#3b82f6'}"` : ''}>${wt != null ? tName(wt) : esc(w.name) + wb(w)}</div>${wt != null ? `<div style="opacity:.85">${tMembers(wt).map(p => esc(p.name)).join(' · ')}</div>` : ''}<div class="pts"><b>${wt != null ? tTotal(wt) : w.total}</b> ${tr('نقطة', 'points')}</div></div>
     <div class="lst">${rows}</div>${statsHTML()}
     <div class="btns">${S.you === S.hostId ? `<div class="sub" style="margin:0">${tr('👑 أنت المضيف: اختر ما يحدث بعد ذلك', '👑 You are the host: choose what happens next')}</div><button class="btn go" id="again">${tr('🎴 لعبة جديدة · نفس اللاعبين', '🎴 New game · same players')}</button><button class="btn alt" id="tolobby">${tr('↩️ العودة إلى غرفة الانتظار', '↩️ Back to the waiting room')}</button>` : `<div class="wait">${tr('بانتظار قرار المضيف (لعبة جديدة أو غرفة الانتظار)…', 'Waiting for the host (new game or lobby)…')}</div>`}
       <button class="btn danger" data-exit>${tr('🚪 خروج', '🚪 Leave')}</button></div>`;
@@ -1359,6 +1389,8 @@ function endModal() {
   const lr = S.lastRound; if (!lr) return;
   const meP = S.players.find(p => p.id === S.you);
   const by = id => S.players.find(p => p.id === id);
+  const teamRows = () => [0, 1].sort((a, b) => tTotal(b) - tTotal(a)).map((t, i) => { const pct = Math.min(100, Math.round(tTotal(t) / S.target * 100)); const rs = lr.scores.filter(x => tMembers(t).some(p => p.id === x.id)).reduce((a, x) => a + x.score, 0);
+    return `<div class="te ${TEAMS[t].c}"><div class="tt"><b>${i === 0 ? '🥇 ' : ''}${tName(t)}</b><span class="dlt">+${rs}</span><span class="tot" dir="ltr">${tTotal(t)}</span></div><div class="ms">${tMembers(t).map(p => { const sc = lr.scores.find(x => x.id === p.id) || { score: 0 }; const mk = S.phase === 'gameEnd' ? '' : p.bot || p.ready ? '<i class="mk2 ok">✓</i>' : p.away || !p.connected ? '<i class="mk2 away">📴</i>' : '<i class="mk2 wt">⏳</i>'; return `<div><span>${esc(p.name)}${p.id === S.you ? ' ' + tr('(أنت)', '(you)') : ''}${p.bot ? ' 🤖' : ''}</span><span>${sc.busted ? (sc.score ? '🛟 ' + sc.score : '💥 0') : (sc.lucky7 ? '🎉 ' : '') + sc.score} ${mk}</span></div>`; }).join('')}</div><div class="pb"><i style="width:${pct}%"></i></div></div>`; }).join('');
   const rows = S.players.filter(p => !p.removed || true).slice().sort((a, b) => b.total - a.total).map((p, i) => {
     const sc = lr.scores.find(x => x.id === p.id) || { score: 0 };
     const pct = Math.min(100, Math.round(p.total / S.target * 100));
@@ -1368,7 +1400,7 @@ function endModal() {
       <span class="ed"><span dir="ltr" class="dl ${sc.busted && !sc.score ? 'bad' : 'good'}">${sc.busted ? (sc.score ? '🛟 +' + sc.score : '💥 0') : (sc.lucky7 ? '🎉 ' : '') + '+' + sc.score}</span><b dir="ltr">${p.total}</b></span>${mark}</div>`;
   }).join('');
   const why = lr.reason === 'lucky7' ? tr(`🎉 ${esc(by(lr.lucky).name)} حقق 7 بطاقات (+15)!`, `🎉 ${esc(by(lr.lucky).name)} got 7 cards (+15)!`) : lr.reason === 'nodeck' ? tr('نفدت البطاقات', 'The deck ran out') : tr('انتهت الجولة', 'Round over');
-  const head = S.phase === 'gameEnd' ? `<h2>${tr('🏆 الفائز', '🏆 Winner')}: ${esc(by(S.winner).name)}</h2>` : `<h2>${tr('نهاية الجولة', 'End of round')} ${S.round}</h2>`;
+  const head = S.phase === 'gameEnd' ? `<h2>${tr('🏆 الفائز', '🏆 Winner')}: ${isTeam() ? tName(S.winnerTeam) : esc(by(S.winner).name)}</h2>` : `<h2>${tr('نهاية الجولة', 'End of round')} ${S.round}</h2>`;
   const btn = S.phase === 'gameEnd'
     ? (S.you === S.hostId ? `<button class="btn go" id="again">${tr('لعبة جديدة', 'New game')}</button>` : `<div class="wait">${tr('بانتظار المضيف…', 'Waiting for the host…')}</div>`)
     : S.spectator ? `<div class="wait">${tr('بانتظار اللاعبين…', 'Waiting for players…')}</div>`
@@ -1377,7 +1409,7 @@ function endModal() {
   const rdy = S.phase === 'gameEnd' ? '' : `<div class="rdl"><span>${tr('جاهزون للجولة التالية', 'Ready for the next round')}</span><b dir="ltr">${gotN} / ${needP.length}</b></div><div class="rbar"><i style="width:${needP.length ? Math.round(gotN / needP.length * 100) : 100}%"></i></div>`;
   const force = S.phase === 'roundEnd' && S.you === S.hostId && gotN < needP.length ? `<button class="lnk" id="force">${tr('▶️ ابدأ الآن (المضيف)', '▶️ Start now (host)')}</button>` : '';
   modal(`${head}<div class="sub" style="margin:0">${why}</div>
-    <div class="erks">${rows}</div>${rdy}<div class="sub nextcd" id="nextcd" style="margin:0"></div>${btn}${force}`,
+    <div class="erks">${isTeam() ? teamRows() : rows}</div>${rdy}<div class="sub nextcd" id="nextcd" style="margin:0"></div>${btn}${force}`,
     el => { el.querySelector('#next')?.addEventListener('click', () => send({ t: 'next' }));
             el.querySelector('#unready')?.addEventListener('click', () => send({ t: 'next', on: false }));
             el.querySelector('#force')?.addEventListener('click', () => send({ t: 'next', force: true }));
