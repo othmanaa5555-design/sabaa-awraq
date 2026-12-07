@@ -1022,17 +1022,17 @@ function lobby() {
 
 function cardsHTML(p) {
   const fl = rv && rv.pid === p.id ? rv.flash : null;
-  const list = [];
+  const list = [];   // [مفتاح البطاقة، HTML]: المفتاح يحدد البطاقة الجديدة فعلاً (لا آخر بطاقة في الصف)
   const jk = (p.jk || []).slice();
-  for (const v of p.nums) { const ji = jk.indexOf(v); if (ji >= 0) { jk.splice(ji, 1); list.push(`<div class="card n j #" style="--h:${v * 27}" title="${tr('جوكر', 'Joker')}">${v}</div>`); } else list.push(`<div class="card n # ${v === fl ? 'dupf' : ''}" style="--h:${v * 27}">${v}</div>`); }
-  for (const v of p.mods) list.push(`<div class="card m #">${v === 'x2' ? '×2' : '+' + v}</div>`);
-  if (p.sc) list.push(`<div class="card a #" title="${tr('فرصة ثانية', 'Shield')}">🛡️</div>`);
-  if (p.rev) list.push(`<div class="card a held #" title="${tr('عكس', 'Reflect')}">↩️</div>`);
-  const prev = prevCount[p.id] ?? list.length;
+  for (const v of p.nums) { const ji = jk.indexOf(v); if (ji >= 0) { jk.splice(ji, 1); list.push(['j' + v, `<div class="card n j #" style="--h:${v * 27}" title="${tr('جوكر', 'Joker')}">${v}</div>`]); } else list.push(['n' + v, `<div class="card n # ${v === fl ? 'dupf' : ''}" style="--h:${v * 27}">${v}</div>`]); }
+  for (const v of p.mods) list.push(['m' + v, `<div class="card m #">${v === 'x2' ? '×2' : '+' + v}</div>`]);
+  if (p.sc) list.push(['sc', `<div class="card a #" title="${tr('فرصة ثانية', 'Shield')}">🛡️</div>`]);
+  if (p.rev) list.push(['rev', `<div class="card a held #" title="${tr('عكس', 'Reflect')}">↩️</div>`]);
+  const old = prevCount[p.id] ? prevCount[p.id].slice() : null;   // مفاتيح البطاقات في العرض السابق
   const dim = p.status === 'busted' ? ' dim' : '';
-  prevCount[p.id] = list.length;
+  prevCount[p.id] = list.map(x => x[0]);
   if (!list.length) return `<div class="hand"><span class="empty">${tr('لا بطاقات', 'No cards')}</span></div>`;
-  return `<div class="hand">${list.map((h, i) => h.replace('#', (i >= prev ? 'pop' : '') + dim)).join('')}</div>`;
+  return `<div class="hand">${list.map(([k, h]) => { let isNew = false; if (old) { const oi = old.indexOf(k); if (oi >= 0) old.splice(oi, 1); else isNew = true; } return h.replace('#', (isNew ? 'pop' : '') + dim); }).join('')}</div>`;
 }
 
 // أوراق لاعب مصغّرة داخل نافذة اختيار الهدف (بلا حركات)
