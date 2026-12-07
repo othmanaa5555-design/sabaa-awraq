@@ -424,6 +424,15 @@ html[dir=ltr] .pt .hd .nm{text-align:left}
 .lnk{background:none;box-shadow:none;color:var(--acc);text-decoration:underline;padding:6px;font-size:.9rem}
 .sheet>*{flex-shrink:0}.sm2{display:flex;gap:8px;white-space:nowrap}.setd summary>span{white-space:nowrap}
 @media (min-width:900px){.table.compact{grid-template-columns:repeat(4,1fr);gap:8px;padding:10px;align-content:start}.table.compact .pt{padding:8px 9px;min-width:0}.table.compact .card{width:30px;height:42px;font-size:1rem}.table.compact .hand{flex-wrap:nowrap}.table.compact .pt .sc .score{font-size:1.4rem}.table.compact .av{width:32px;height:32px}.table.compact .pt .who .nm{font-size:.82rem}}
+html[data-theme=rose]{--bgimg:radial-gradient(800px 520px at 70% -10%,#5a2a4a 0,#2e1530 62%,#1f0e22 100%);--bar:#34173a;--bar2:#2b1231;--card:#442047;--me:#56295a;--pill:#56295a;--sheet:#442047;--bd:#7a3a78;--panel:#34173acc;--acc:#ff9fb8;--accg:#ff9fb844;--btn:#d6457a;--btn2:#9c2f58;--txt:#fdeef4}
+html[data-theme=wine]{--bgimg:radial-gradient(800px 520px at 50% -10%,#5a1d2d 0,#33101b 62%,#220a12 100%);--bar:#3a1320;--bar2:#30101a;--card:#4a1a28;--me:#5e2335;--pill:#5e2335;--sheet:#4a1a28;--bd:#86354b;--panel:#3a1320cc;--acc:#f0c987;--accg:#f0c98744;--btn:#a8324f;--btn2:#782036;--txt:#fbeee9}
+html[data-theme=black]{--bgimg:#000;--bar:#0a0a0a;--bar2:#050505;--card:#141414;--me:#1c1c24;--pill:#1f1f1f;--sheet:#121212;--bd:#262626;--panel:#0a0a0acc;--acc:#4ade80;--accg:#4ade8033;--btn:#16a34a;--btn2:#0f7a37;--txt:#f2f2f2}
+html[data-theme=berry]{--bgimg:radial-gradient(800px 520px at 30% -10%,#4a1f6e 0,#2a1245 62%,#1a0a2e 100%);--bar:#2e1450;--bar2:#260f43;--card:#3a1a5e;--me:#4b2478;--pill:#4b2478;--sheet:#3a1a5e;--bd:#6a37a3;--panel:#2e1450cc;--acc:#f0abfc;--accg:#f0abfc44;--btn:#a855f7;--btn2:#7e32c4;--txt:#f8eeff}
+html[data-theme=steel]{--bgimg:radial-gradient(800px 520px at 60% -10%,#37474f 0,#222d33 62%,#161e22 100%);--bar:#263238;--bar2:#202a2f;--card:#2f3d44;--me:#3b4c55;--pill:#3b4c55;--sheet:#2f3d44;--bd:#53707d;--panel:#263238cc;--acc:#ffb74d;--accg:#ffb74d44;--btn:#ef8f1c;--btn2:#b36a10;--txt:#eceff1}
+html[data-theme=sand]{--bgimg:radial-gradient(800px 520px at 50% -10%,#6b4a32 0,#3d2a1d 62%,#291b12 100%);--bar:#4a3322;--bar2:#3f2c1e;--card:#5a4030;--me:#6d4e3a;--pill:#6d4e3a;--sheet:#5a4030;--bd:#8d6a50;--panel:#4a3322cc;--acc:#f2c28a;--accg:#f2c28a44;--btn:#c0703a;--btn2:#8f4f24;--txt:#fbf0e4}
+html[data-theme=cobalt]{--bgimg:radial-gradient(800px 520px at 50% -10%,#2a3f9e 0,#162266 62%,#0d1445 100%);--bar:#18247a;--bar2:#131d66;--card:#1f2f8c;--me:#2b3ea8;--pill:#2b3ea8;--sheet:#1f2f8c;--bd:#4a5fd0;--panel:#18247acc;--acc:#ffd54a;--accg:#ffd54a44;--btn:#3b5bff;--btn2:#2a40c0;--txt:#eef1ff}
+html[data-theme=olive]{--bgimg:radial-gradient(800px 520px at 50% -10%,#4a5326 0,#2a3016 62%,#1a1f0d 100%);--bar:#313a19;--bar2:#2a3115;--card:#3a4520;--me:#48562a;--pill:#48562a;--sheet:#3a4520;--bd:#6a7a3a;--panel:#313a19cc;--acc:#e8d77a;--accg:#e8d77a44;--btn:#7a9a2a;--btn2:#587220;--txt:#f4f6e4}
+.modal{transition:background .25s}.modal .sheet{transition:opacity .25s,transform .25s}.modal.peek{background:transparent}.modal.peek .sheet{opacity:.06;pointer-events:none}
 </style>
 </head>
 <body>
@@ -478,11 +487,11 @@ function logModal() {
     el => { el.classList.add('logm'); el.querySelector('.sheet').classList.add('logsheet'); el.onclick = e => { if (e.target === el) { menuOpen = null; render(); } }; });
 }
 const THEMES = [['dark', 'البنفسجي الهادئ', '#2a2650', '#1a1830', 'Calm Violet'], ['green', 'الأخضر الهادئ', '#1f4636', '#173a2b', 'Calm Green'], ['night', 'الليل الهادئ', '#1a2f56', '#101c36', 'Calm Night'],
-  ['gold', 'الذهبي الدافئ', '#412a1f', '#2a1a12', 'Warm Gold'], ['ocean', 'المحيط الهادئ', '#10484f', '#0b3a40', 'Calm Ocean'], ['minimal', 'الفحمي البسيط', '#222733', '#0f1115', 'Minimal Charcoal']];
+  ['gold', 'الذهبي الدافئ', '#412a1f', '#2a1a12', 'Warm Gold'], ['ocean', 'المحيط الهادئ', '#10484f', '#0b3a40', 'Calm Ocean'], ['minimal', 'الفحمي البسيط', '#222733', '#0f1115', 'Minimal Charcoal'], ['rose', 'الوردي الغروب', '#442047', '#2e1530', 'Sunset Rose'], ['wine', 'العنابي الملكي', '#4a1a28', '#33101b', 'Royal Burgundy'], ['black', 'الأسود الخالص', '#1f1f1f', '#000000', 'Pure Black'], ['berry', 'التوتي', '#3a1a5e', '#2a1245', 'Berry'], ['steel', 'الرمادي الفولاذي', '#2f3d44', '#222d33', 'Steel Slate'], ['sand', 'الرملي الصحراوي', '#5a4030', '#3d2a1d', 'Desert Sand'], ['cobalt', 'الأزرق الملكي', '#1f2f8c', '#162266', 'Royal Cobalt'], ['olive', 'الزيتوني الغامق', '#3a4520', '#2a3016', 'Deep Olive']];
 let theme = THEMES.some(t => t[0] === localStorage.svtheme) ? localStorage.svtheme : 'dark';
 function applyTheme() { document.documentElement.dataset.theme = theme; document.querySelector('meta[name=theme-color]').content = THEMES.find(t => t[0] === theme)[3]; }
 const nextTheme = () => THEMES[(THEMES.findIndex(t => t[0] === theme) + 1) % THEMES.length][0];
-function setTheme(t) { theme = t; localStorage.svtheme = t; applyTheme(); render(); }
+function setTheme(t) { const y = document.querySelector('.modal .sheet')?.scrollTop || 0; theme = t; localStorage.svtheme = t; applyTheme(); render(); const sh = document.querySelector('.modal .sheet'); if (sh) { sh.scrollTop = y; const m = sh.parentElement; if (m.classList.contains('modal')) { m.classList.add('peek'); clearTimeout(setTheme.t); setTheme.t = setTimeout(() => document.querySelectorAll('.modal.peek').forEach(e => e.classList.remove('peek')), 1300); } } }
 applyTheme(); applyLang(); applyHand();
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pname = id => { const p = S && S.players.find(x => x.id === id); return p ? p.name : '?'; };
