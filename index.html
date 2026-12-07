@@ -345,6 +345,10 @@ html[dir=ltr] .pt .hd .nm{text-align:left}
 @keyframes rvp{50%{transform:scale(1.3)}}
 .card.dupf{animation:dupf .5s infinite;border-color:#ff5d5d !important;box-shadow:0 0 14px #ff5d5d;z-index:2;position:relative}
 @keyframes dupf{50%{transform:scale(1.2)}}
+.mk{position:relative;width:1em;height:1.3em;display:inline-block}
+.mk i{position:absolute;width:.62em;height:.86em;border-radius:.1em;background:repeating-linear-gradient(45deg,#8b5cf6,#8b5cf6 .08em,#6d3bd6 .08em,#6d3bd6 .16em);border:.05em solid #fff;top:.22em}
+.mk.fan i:nth-child(1){left:0;transform:rotate(-18deg)}.mk.fan i:nth-child(2){left:.19em;top:.16em}.mk.fan i:nth-child(3){left:.38em;transform:rotate(18deg)}
+.ver{text-align:center;font-size:.72rem;opacity:.45;margin-top:2px}
 </style>
 </head>
 <body>
@@ -358,9 +362,12 @@ const $app = document.getElementById('app');
 /* ---------- اللغة ---------- */
 let lang = localStorage.svlang === 'en' ? 'en' : 'ar';
 const tr = (ar, en) => lang === 'en' ? en : ar;
-const ACT = { freeze: ['تجميد 🧊', 'Ice 🧊'], triple: ['اسحب ثلاثاً 🃏', 'Triple Draw 🃏'], sc: ['فرصة ثانية 🛡️', 'Shield 🛡️'], joker: ['جوكر ★', 'Joker ★'], rev: ['عكس ↩️', 'Reflect ↩️'], skip: ['تأجيل ⏳', 'Skip ⏳'], peek: ['كشف 🔍', 'Peek 🔍'], swap: ['تبديل 🔀', 'Swap 🔀'] };
+const APP_VERSION = '__APP_VERSION__';   // يستبدلها الخادم عند التقديم
+const verTag = () => APP_VERSION.startsWith('__') ? '' : APP_VERSION;
+const FANI = '<span class="mk fan"><i></i><i></i><i></i></span>';   // رسم «اسحب ثلاثاً»: ثلاث أوراق مروحة
+const ACT = { freeze: ['تجميد 🧊', 'Ice 🧊'], triple: ['اسحب ثلاثاً 📥', 'Triple Draw 📥'], sc: ['فرصة ثانية 🛡️', 'Shield 🛡️'], joker: ['جوكر 🃏', 'Joker 🃏'], rev: ['عكس ↩️', 'Reflect ↩️'], skip: ['تأجيل ⏳', 'Skip ⏳'], peek: ['كشف 🔍', 'Peek 🔍'], swap: ['تبديل 🔀', 'Swap 🔀'] };
 const EXTRAS = [
-  ['joker', '★', ['جوكر', 'Joker'], ['رقم تختار قيمته من 1 إلى 12 عند سحبه، بشرط ألا تكرر رقماً عندك. أقوى بطاقة أرقام.', 'A number you choose (1–12) when drawn, as long as you do not already hold it. The strongest number card.']],
+  ['joker', '🃏', ['جوكر', 'Joker'], ['رقم تختار قيمته من 1 إلى 12 عند سحبه، بشرط ألا تكرر رقماً عندك. أقوى بطاقة أرقام.', 'A number you choose (1–12) when drawn, as long as you do not already hold it. The strongest number card.']],
   ['rev', '↩️', ['عكس', 'Reflect'], ['تبقى معك. إذا اختارك لاعب بتجميد أو «اسحب ثلاثاً» تعيد الأثر عليه ثم تختفي.', 'Stays in your hand. If someone targets you with Ice or Triple Draw, it bounces back on them, then disappears.']],
   ['skip', '⏳', ['تأجيل', 'Skip'], ['تختار لاعباً يتخطى دوره القادم ويفوّت فرصة السحب.', 'Pick a player who skips their next turn and misses a draw.']],
   ['peek', '🔍', ['كشف', 'Peek'], ['ترى أول 3 بطاقات في أعلى المجموعة ثم تقرر السحب أو التوقف.', 'See the top 3 cards of the deck, then decide to draw or stay.']],
@@ -369,7 +376,7 @@ const EXTRAS = [
 const exName = k => { const e = EXTRAS.find(x => x[0] === k); return e ? e[2][lang === 'en' ? 1 : 0] : k; };
 const exCard = e => `<div class="xcc"><div class="xic ${e[0] === 'joker' ? 'j' : ''}">${e[1]}</div><div class="xtx"><b>${e[2][lang === 'en' ? 1 : 0]}</b>${e[3][lang === 'en' ? 1 : 0]}</div>`;
 const extrasOn = () => EXTRAS.filter(e => S && S.extras && S.extras[e[0]]);
-const miniCard = c => c.k === 'n' ? `<div class="card" style="--h:${c.v * 27}">${c.v}</div>` : c.k === 'm' ? `<div class="card m">${c.v === 'x2' ? '×2' : '+' + c.v}</div>` : `<div class="card a" title="${esc(actName(c.v))}">${({ freeze: '🧊', triple: '🃏', sc: '🛡️', joker: '★', rev: '↩️', skip: '⏳', peek: '🔍', swap: '🔀' })[c.v] || '?'}</div>`;
+const miniCard = c => c.k === 'n' ? `<div class="card" style="--h:${c.v * 27}">${c.v}</div>` : c.k === 'm' ? `<div class="card m">${c.v === 'x2' ? '×2' : '+' + c.v}</div>` : `<div class="card a" title="${esc(actName(c.v))}">${({ freeze: '🧊', triple: FANI, sc: '🛡️', joker: '🃏', rev: '↩️', skip: '⏳', peek: '🔍', swap: '🔀' })[c.v] || '?'}</div>`;
 const actName = k => ACT[k][lang === 'en' ? 1 : 0];
 const STAT = { busted: ['💥 خسر', '💥 Bust'], stayed: ['✋ توقف', '✋ Stayed'], frozen: ['🧊 مجمّد', '🧊 Frozen'] };
 const stName = k => STAT[k] ? STAT[k][lang === 'en' ? 1 : 0] : '';
@@ -388,7 +395,7 @@ function setFs(v) { fsz = v; localStorage.svfs = v; document.documentElement.sty
 document.documentElement.style.setProperty('--fs', fsz);
 let ws, S = null, token = localStorage.svtoken || '', errMsg = '', prevCount = {}, lastRound = 0;
 let lastEv = null, fx = null, menuOpen = null, logSeen = 0, offer = null;
-const logCls = l => /^—/.test(l) ? 'rd' : /💥/.test(l) ? 'bust' : /🎉/.test(l) ? 'win' : /🧊|🃏|🛡️/.test(l) ? 'act' : /🚫|👑|🔀/.test(l) ? 'sys' : '';
+const logCls = l => /^—/.test(l) ? 'rd' : /💥/.test(l) ? 'bust' : /🎉/.test(l) ? 'win' : /🧊|🃏|📥|🛡️/.test(l) ? 'act' : /🚫|👑|🔀/.test(l) ? 'sys' : '';
 function logModal() {
   const L = S.log.slice().reverse();
   const items = L.map((l, i) => { const c = logCls(l); return c === 'rd' ? `<div class="rd">${esc(l.replace(/—/g, '').trim())}</div>` : `<div class="ev ${c} ${i === 0 ? 'last' : ''}">${esc(l)}</div>`; }).join('');
@@ -497,7 +504,7 @@ function rvPlayer(p) {
 function bigCardHTML(ev) {
   if (ev.ck === 'n') return `<div class="rvc" style="--h:${ev.v * 27}">${ev.v}</div>`;
   if (ev.ck === 'm') return `<div class="rvc m">${ev.v === 'x2' ? '×2' : '+' + ev.v}</div>`;
-  return `<div class="rvc a">${({ freeze: '🧊', triple: '🃏', sc: '🛡️', joker: '★', rev: '↩️', skip: '⏳', peek: '🔍', swap: '🔀' })[ev.v] || '?'}</div>`;
+  return `<div class="rvc a">${({ freeze: '🧊', triple: FANI, sc: '🛡️', joker: '🃏', rev: '↩️', skip: '⏳', peek: '🔍', swap: '🔀' })[ev.v] || '?'}</div>`;
 }
 async function runReveal() {
   revealing = true; document.body.classList.add('rving');
@@ -534,14 +541,14 @@ function nextBanner() {
   let txt = '', cls = '';
   switch (ev.k) {
     case 'freeze': txt = self ? tr('🧊 جمّدت نفسك وحفظت نقاطك', '🧊 You froze yourself and banked your points') : toMe ? tr(`🧊 ${A} جمّدك! خرجت من الجولة`, `🧊 ${A} froze you! You are out of the round`) : ev.actor === me ? tr(`🧊 جمّدت ${T}`, `🧊 You froze ${T}`) : tr(`🧊 ${A} جمّد ${T}`, `🧊 ${A} froze ${T}`); cls = toMe ? 'bad' : ''; break;
-    case 'triple': txt = self ? tr('🃏 ستسحب 3 بطاقات', '🃏 You will draw 3 cards') : toMe ? tr(`🃏 ${A} اختارك لسحب 3 بطاقات!`, `🃏 ${A} picked you to draw 3 cards!`) : ev.actor === me ? tr(`🃏 ${T} سيسحب 3 بطاقات`, `🃏 ${T} will draw 3 cards`) : tr(`🃏 ${A} اختار ${T} لسحب 3 بطاقات`, `🃏 ${A} picked ${T} to draw 3 cards`); cls = toMe ? 'bad' : ''; break;
+    case 'triple': txt = self ? tr('📥 ستسحب 3 بطاقات', '📥 You will draw 3 cards') : toMe ? tr(`📥 ${A} اختارك لسحب 3 بطاقات!`, `📥 ${A} picked you to draw 3 cards!`) : ev.actor === me ? tr(`📥 ${T} سيسحب 3 بطاقات`, `📥 ${T} will draw 3 cards`) : tr(`📥 ${A} اختار ${T} لسحب 3 بطاقات`, `📥 ${A} picked ${T} to draw 3 cards`); cls = toMe ? 'bad' : ''; break;
     case 'scgive': txt = ev.target === me ? tr(`🛡️ ${A} أعطاك «فرصة ثانية»`, `🛡️ ${A} gave you Shield`) : tr(`🛡️ ${A} أعطى «فرصة ثانية» إلى ${T}`, `🛡️ ${A} gave Shield to ${T}`); cls = ev.target === me ? 'good' : ''; break;
     case 'scsave': txt = ev.actor === me ? tr('🛡️ «فرصة ثانية» أنقذتك!', '🛡️ Shield saved you!') : tr(`🛡️ «فرصة ثانية» أنقذت ${A}`, `🛡️ Shield saved ${A}`); cls = ev.actor === me ? 'good' : ''; break;
     case 'bust': txt = ev.actor === me ? tr('💥 خسرت الجولة', '💥 You busted') : tr(`💥 ${A} خسر الجولة`, `💥 ${A} busted`); cls = ev.actor === me ? 'bad' : ''; break;
     case 'reflect': txt = ev.actor === me ? tr(`↩️ عكست البطاقة على ${T}!`, `↩️ You reflected it onto ${T}!`) : ev.target === me ? tr(`↩️ ${A} عكس البطاقة عليك!`, `↩️ ${A} reflected it onto you!`) : tr(`↩️ ${A} عكس البطاقة على ${T}`, `↩️ ${A} reflected it onto ${T}`); cls = ev.target === me ? 'bad' : ev.actor === me ? 'good' : ''; break;
     case 'skip': txt = ev.target === me ? tr(`⏳ ${A} سيجعلك تتخطى دورك القادم`, `⏳ ${A} makes you skip your next turn`) : ev.actor === me ? tr(`⏳ ${T} سيتخطى دوره القادم`, `⏳ ${T} will skip their next turn`) : tr(`⏳ ${A} جعل ${T} يتخطى دوره`, `⏳ ${A} made ${T} skip a turn`); cls = ev.target === me && ev.actor !== me ? 'bad' : ''; break;
     case 'swap': txt = ev.actor === me ? tr(`🔀 بادلت أرقامك مع ${T}: ${ev.a[0]} ← ${ev.a[1]}`, `🔀 You swapped with ${T}: ${ev.a[0]} → ${ev.a[1]}`) : ev.target === me ? tr(`🔀 ${A} بادل أرقامه معك: ${ev.b[0]} ← ${ev.b[1]}`, `🔀 ${A} swapped with you: ${ev.b[0]} → ${ev.b[1]}`) : tr(`🔀 ${A} بادل أرقامه مع ${T}`, `🔀 ${A} swapped numbers with ${T}`); cls = ev.target === me ? 'bad' : ''; swapAnim(ev); break;
-    case 'joker': txt = ev.actor === me ? tr(`★ استخدمت الجوكر كرقم ${ev.v}`, `★ You used the Joker as ${ev.v}`) : tr(`★ ${A} استخدم الجوكر كرقم ${ev.v}`, `★ ${A} used the Joker as ${ev.v}`); cls = ev.actor === me ? 'good' : ''; break;
+    case 'joker': txt = ev.actor === me ? tr(`🃏 استخدمت الجوكر كرقم ${ev.v}`, `🃏 You used the Joker as ${ev.v}`) : tr(`🃏 ${A} استخدم الجوكر كرقم ${ev.v}`, `🃏 ${A} used the Joker as ${ev.v}`); cls = ev.actor === me ? 'good' : ''; break;
     case 'peek': txt = ev.actor === me ? tr('🔍 اطّلعت على أول 3 بطاقات', '🔍 You peeked at the top 3 cards') : tr(`🔍 ${A} اطّلع على أول 3 بطاقات`, `🔍 ${A} peeked at the top 3 cards`); break;
     case 'host': txt = ev.actor === me ? tr('👑 أنت المضيف الآن', '👑 You are the host now') : tr(`👑 ${A} أصبح المضيف`, `👑 ${A} is now the host`); cls = ev.actor === me ? 'good' : ''; break;
     case 'lucky7': txt = ev.actor === me ? tr('🎉 حققت 7 بطاقات! (+15)', '🎉 You got 7 cards! (+15)') : tr(`🎉 ${A} حقق 7 بطاقات!`, `🎉 ${A} got 7 cards!`); cls = ev.actor === me ? 'good' : ''; break;
@@ -952,6 +959,7 @@ function home() {
     <div class="sub" style="margin:2px 0">${tr('— أو ابدأ لعبتك الخاصة —', '— or start your own game —')}</div>
     <button class="btn go" id="create">${tr('إنشاء غرفة جديدة', 'Create a new room')}</button>
     <div class="err">${esc(errMsg)}</div>
+    <div class="ver" dir="ltr">${verTag()}</div>
     <div class="homebtns"><button class="vbtn" data-theme-cycle>🎨 ${tr('تبديل المظهر', 'Theme')}</button><button class="vbtn" data-lang="${lang === 'en' ? 'ar' : 'en'}">🌐 ${lang === 'en' ? 'العربية' : 'English'}</button>${installBtn()}</div></div></div>`;
   const nm = () => { const n = myName(); localStorage.svname = n; return n; };
   document.getElementById('create').onclick = () => send({ t: 'create', name: nm() });
@@ -1157,6 +1165,7 @@ function menuModal() {
     ${host && S.specs.length ? `<div class="sub" style="margin:0">${tr('المشاهدون', 'Spectators')} (${S.specs.length})</div><div class="plist">${S.specs.map(x => `<div class="pl" data-specrow="${x.id}"><span class="nm">👁 ${esc(x.name)}${x.voice ? ' 🎧' : ''}</span><button class="x" data-specv="${x.id}" title="${tr('السماح/منع الاستماع', 'Allow/block listening')}">${x.allow === false ? tr('🔇 ممنوع', '🔇 Blocked') : tr('🎧 مسموح', '🎧 Allowed')}</button><button class="x" data-ksm="${x.id}">${tr('🚫 طرد', '🚫 Kick')}</button></div>`).join('')}</div>` : ''}
     ${host ? `<div class="sub" style="margin:0">${tr('إدارة اللاعبين', 'Manage players')}</div><div class="plist">${S.players.filter(p => p.id !== S.you && !p.removed).map(p => `<div class="pl"><span class="nm">${esc(p.name)}${p.bot ? ' 🤖' : !p.connected ? ' 📴' : ''}</span>
       ${!p.bot && p.connected ? `<button class="x give" data-give="${p.id}" title="${tr('نقل الإدارة إليه', 'Make host')}">${tr('👑 مضيف', '👑 Host')}</button>` : ''}<button class="x" data-kick="${p.id}" title="${tr('طرد', 'Kick')}">${tr('🚫 طرد', '🚫 Kick')}</button></div>`).join('')}</div>` : ''}
+    ${verTag() ? `<div class="ver" dir="ltr">${tr('الإصدار', 'Version')} ${verTag()}</div>` : ''}
     <div class="sfoot"><button class="btn danger" data-exit>${tr('🚪 خروج من اللعبة', '🚪 Leave game')}</button><button class="btn alt" data-close>${tr('إغلاق', 'Close')}</button></div>`);
 }
 function actionConfirm(kind, id) {

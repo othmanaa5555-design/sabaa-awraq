@@ -244,7 +244,7 @@ function resolveAction(room, card, target, actorId, kind) {
     target.skip = true;
     log(room, `⏳ ${target.name} سيتخطى دوره القادم`, `⏳ ${target.name} will skip their next turn`);
   } else {
-    log(room, `🃏 ${target.name} يسحب ثلاث بطاقات`, `🃏 ${target.name} draws three cards`);
+    log(room, `📥 ${target.name} يسحب ثلاث بطاقات`, `📥 ${target.name} draws three cards`);
     for (let i = 0; i < 3; i++) {
       if (target.status !== 'active' || room.over) break;
       if (!drawFor(room, target, { i, n: 3 })) break;
@@ -770,6 +770,10 @@ const STATIC = {   // قائمة بيضاء ثابتة للملفات (PWA)
   '/icon-512.png': ['icon-512.png', 'image/png'],
   '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png'],
 };
+// رقم الإصدار: من package.json + تاريخ آخر تعديل للملفات (تاريخ النشر على Render)
+const PKG_VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || '1.0.0'; } catch { return '1.0.0'; } })();
+const BUILD_DATE = (() => { try { return new Date(Math.max(...['server.js', 'index.html'].map(f => fs.statSync(path.join(__dirname, f)).mtimeMs))).toISOString().slice(0, 10); } catch { return ''; } })();
+const APP_VERSION = `v${PKG_VERSION}${BUILD_DATE ? ' · ' + BUILD_DATE : ''}`;
 const server = http.createServer((req, res) => {
   const u = String(req.url || '/').split('?')[0];
   if (u === '/healthz') { res.end('ok'); return; }
@@ -780,7 +784,7 @@ const server = http.createServer((req, res) => {
     return;
   }
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
-  fs.createReadStream(path.join(__dirname, 'index.html')).pipe(res);
+  fs.readFile(path.join(__dirname, 'index.html'), 'utf8', (e, html) => res.end(e ? '' : html.replace('__APP_VERSION__', APP_VERSION)));
 });
 const wss = new WebSocketServer({ server, maxPayload: 16384 });
 wss.on('connection', (ws, req) => {
