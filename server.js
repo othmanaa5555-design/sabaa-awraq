@@ -113,7 +113,7 @@ function hostOf(room) {
   }
   return cur && !cur.bot ? cur : humans(room)[0];
 }
-const isAuto = p => p.bot || !p.connected || p.away;
+const isAuto = p => p.bot || !p.connected || p.away || p.auto;
 const emit = (room, ev) => { room.events.push({ id: ++room.evId, ...ev }); if (room.events.length > 12) room.events.shift(); };
 const log = (room, ar, en) => { room.log.push([ar, en || ar]); if (room.log.length > 30) room.log.shift(); };
 const isEn = x => !!(x && x.ws && x.ws.lang === 'en');
@@ -148,7 +148,7 @@ function publicState(room, me) {
     pending: room.pending, deadline: room.deadline, winner: room.winner,
     players: room.players.map(p => ({
       id: p.id, name: p.name, bot: p.bot, connected: p.connected, total: p.total, wins: p.wins || 0,
-      nums: p.nums, mods: p.mods, sc: p.sc, status: p.status, score: roundScore(p), voice: p.voice, muted: p.muted, forced: p.forced, removed: !!p.removed, away: !!p.away, ready: room.ready.includes(p.id), jk: p.jk, rev: p.rev, team: p.team, ins: !!p.ins, cut: !!p.cut, bonus: p.bonus || 0, skip: p.skip, st: room.phase === 'gameEnd' ? p.st : undefined,
+      nums: p.nums, mods: p.mods, sc: p.sc, status: p.status, score: roundScore(p), voice: p.voice, muted: p.muted, forced: p.forced, removed: !!p.removed, away: !!p.away, auto: !!p.auto, ready: room.ready.includes(p.id), jk: p.jk, rev: p.rev, team: p.team, ins: !!p.ins, cut: !!p.cut, bonus: p.bonus || 0, skip: p.skip, st: room.phase === 'gameEnd' ? p.st : undefined,
     })),
     log: room.log.slice(-30).map(l => l[isEn(me) ? 1 : 0]), events: room.events.slice(-8), lastRound: room.lastRound,
   };
@@ -398,10 +398,10 @@ function toLobby(room) {
   clearTimeout(room.timer); clearTimeout(room.nextTimer); room.nextAt = null;
   room.peeked = null; room.keepTurn = null; room.ready = []; room.stage = null; room.over = null; room.lucky = null; room.deadline = null;
   room.phase = 'lobby'; room.winner = null; room.winnerTeam = null; room.log = []; room.lastRound = null; room.pending = null; room.queue = [];
-  room.players.forEach(p => { p.total = 0; p.nums = []; p.mods = []; p.sc = false; p.rev = false; p.ins = false; p.cut = false; p.bonus = 0; p.insScore = 0; p.jk = []; p.skip = false; p.status = 'out'; });
+  room.players.forEach(p => { p.total = 0; p.nums = []; p.mods = []; p.sc = false; p.rev = false; p.ins = false; p.cut = false; p.bonus = 0; p.insScore = 0; p.jk = []; p.skip = false; p.auto = false; p.status = 'out'; });
 }
 // موافقة الجميع على الجولة التالية: كل لاعب بشري متصل وغير غائب يجب أن يضغط «جاهز»؛ الآليون موافقون تلقائياً
-const needsReady = room => room.players.filter(p => !p.bot && !p.removed && p.connected && !p.away);
+const needsReady = room => room.players.filter(p => !p.bot && !p.removed && p.connected && !p.away && !p.auto);
 function checkReady(room) {
   if (room.phase !== 'roundEnd') return;
   const need = needsReady(room);
@@ -514,7 +514,7 @@ function botTarget(room, actor, pend) {
 function botMove(room) {
   if (room.phase !== 'playing') return;
   const who = room.pending ? byId(room, room.pending.actor) : room.players[room.turn];
-  if (who && !who.bot && who.connected && !who.away) {   // انتهت مهلته: بعد مرتين متتاليتين يُعتبر بعيداً ويلعب عنه الآلي بسرعة
+  if (who && !who.bot && who.connected && !who.away && !who.auto) {   // انتهت مهلته: بعد مرتين متتاليتين يُعتبر بعيداً ويلعب عنه الآلي بسرعة
     who.idle = (who.idle || 0) + 1;
     if (who.idle >= AWAY_AFTER) { who.away = true; log(room, `⏳ ${who.name} بعيد عن الجهاز`, `⏳ ${who.name} is away`); }
   }
@@ -765,15 +765,23 @@ function onMessage(ws, raw) {
     }
     case 'hit': case 'stay':
       if (room.phase === 'playing' && !room.pending && room.players[room.turn].id === me.id && me.status === 'active')
-        { me.idle = 0; (m.t === 'hit' ? actHit : actStay)(room, me); }
+        { me.idle = 0; me.auto = false; (m.t === 'hit' ? actHit : actStay)(room, me); }
       break;
     case 'value':   // اختيار قيمة الجوكر
       if (room.phase === 'playing' && room.pending && room.pending.kind === 'value' && room.pending.actor === me.id && Number.isInteger(m.v) && room.pending.options.includes(m.v))
-        { me.idle = 0; actValue(room, m.v); }
+        { me.idle = 0; me.auto = false; actValue(room, m.v); }
       break;
     case 'target':
       if (room.phase === 'playing' && room.pending && room.pending.kind !== 'value' && room.pending.actor === me.id && room.pending.targets.includes(m.id))
-        { me.idle = 0; actTarget(room, m.id); }
+        { me.idle = 0; me.auto = false; actTarget(room, m.id); }
+      break;
+    case 'auto':   // لعب تلقائي: يلعب عنه المنطق الآلي حتى يلمس هو الأزرار
+      if (!me.bot) {
+        me.auto = !!m.on; me.idle = 0;
+        if (me.auto) { me.away = false; }
+        if (room.phase === 'playing') schedule(room); else if (room.phase === 'roundEnd') checkReady(room);
+        broadcast(room);
+      }
       break;
     case 'back':   // عودة اللاعب بعد اعتباره بعيداً
       if (me.away) { me.away = false; me.idle = 0; if (room.phase === 'playing') schedule(room); broadcast(room); }

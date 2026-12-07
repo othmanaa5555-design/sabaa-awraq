@@ -447,6 +447,7 @@ html[data-theme=olive]{--bgimg:radial-gradient(800px 520px at 50% -10%,#4a5326 0
 .te{background:var(--card);border-radius:14px;padding:10px;border:1.5px solid var(--tc);margin-bottom:2px}.te .tt{display:flex;align-items:center;gap:8px}.te .tt b{color:var(--tc)}.te .tt .tot{margin-inline-start:auto;font-size:1.3rem;font-weight:900}
 .te .ms{display:flex;flex-direction:column;gap:3px;margin-top:6px;font-size:.84rem}.te .ms>div{display:flex;justify-content:space-between}.te .ms i{font-style:normal}.te .dlt{font-weight:800;border-radius:99px;padding:1px 8px;background:#14532d;color:#86efac;font-size:.8rem}
 .te .pb{height:6px;border-radius:6px;background:#0004;margin-top:8px;overflow:hidden}.te .pb i{display:block;height:100%;background:var(--tc)}
+.autobar{margin:6px 0;padding:8px 12px;border-radius:12px;background:#166534;color:#fff;font-weight:700;text-align:center;font-size:.9rem;cursor:pointer}
 </style>
 </head>
 <body>
@@ -819,6 +820,7 @@ function bindVoice() {
   document.querySelectorAll('[data-yes]').forEach(b => b.onclick = () => { menuOpen = null; voiceLeave(); send({ t: 'leave' }); });
   document.querySelectorAll('[data-hm]').forEach(b => b.onclick = e => { e.stopPropagation(); send({ t: 'hostmute', id: b.dataset.hm, on: b.dataset.on === '1' }); });
   document.querySelector('[data-hmall]')?.addEventListener('click', () => send({ t: 'hostmute', id: 'all', on: true }));
+  document.querySelectorAll('[data-auto]').forEach(b => b.onclick = () => { const me = S.players.find(x => x.id === S.you); send({ t: 'auto', on: !(me && me.auto) }); });
   document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => ({ join: voiceJoin, mute: voiceMute, leave: () => voiceLeave(), snd: soundCycle })[b.dataset.v]());
 }
 
@@ -1227,7 +1229,7 @@ function playerHTML(p) {
   const myT = S.players.find(x => x.id === S.you)?.team, tm = isTeam() && p.team != null;
   const tchip = tm ? `<span class="tchip">${p.id === S.you ? tName(p.team) : myT == null ? tName(p.team) : p.team === myT ? tr('🤝 شريكك', '🤝 Partner') : tr('خصم', 'Rival')}</span>` : '';
   return `<div class="pt ${tm ? 'tm ' + TEAMS[p.team].c : ''} ${p.id === S.you ? 'me' : ''} ${turn ? 'turn' : ''} ${live && left === 1 ? 'hot' : ''} ${live ? '' : 'off'} ${!p.bot && !p.connected ? 'dc' : ''}" data-pid="${p.id}">
-    <div class="hd">${av(p)}<span class="who"><span class="nm">${turn ? '▶ ' : ''}${esc(p.name)}${p.id === S.you ? ' ' + tr('(أنت)', '(you)') : ''}${wb(p)}${p.bot ? ' 🤖' : !p.connected ? ' 📴' : ''}${vc}</span>
+    <div class="hd">${av(p)}<span class="who"><span class="nm">${turn ? '▶ ' : ''}${esc(p.name)}${p.id === S.you ? ' ' + tr('(أنت)', '(you)') : ''}${wb(p)}${p.bot || p.auto ? ' 🤖' : !p.connected ? ' 📴' : ''}${vc}</span>
       <span class="tags">${tchip}${lead && lead.ids.includes(p.id) ? `<span class="tag crown">👑</span>` : ''}${tag}${p.cut && p.status !== 'busted' ? `<span class="tag busted">✂️ ½</span>` : ''}${p.bonus && p.status !== 'busted' ? `<span class="tag ${p.bonus > 0 ? 'stayed' : 'busted'}">🎡 ${p.bonus > 0 ? '+' : '−'}${Math.abs(p.bonus)}</span>` : ''}${!p.bot && !p.connected && !p.removed ? `<span class="tag busted">${tr('📴 غير متصل', '📴 Offline')}</span>` : ''}</span></span>
       ${lmBtn(p)}${hostMuteBtn(p)}<span class="sc" title="${tr('نقاط هذه الجولة', 'Round points')}"><b class="score">${p.score}</b><small class="tot" title="${tr('المجموع', 'Total')}">∑ ${p.total}</small></span></div>
     ${sev}${cardsHTML(p)}</div>`;
@@ -1253,7 +1255,9 @@ function game() {
   const ranks = isTeam() ? [0, 1].sort((a, b) => tTotal(b) - tTotal(a)).map(t => `<div class="rank"><span>${tName(t)}</span><b>${tTotal(t)}</b></div>`).join('') : S.players.slice().sort((a, b) => b.total - a.total).map(p => `<div class="rank"><span>${lead && lead.ids.includes(p.id) ? '👑 ' : ''}${esc(p.name)}${wb(p)}</span><b>${p.total}</b></div>`).join('');
   const logs = S.log.map(l => `<div class="ev ${logCls(l)}">${esc(l)}</div>`).join('');
   const fresh = S.log.length !== logSeen && menuOpen !== 'log';
-  const qa = `<span class="qa">${chatBtn()}<button class="vbtn ${reactOpen ? 'on' : ''}" data-react title="${tr('إيموجي', 'Emoji')} (${keyName(KB.react)})">😀</button></span>`;
+  const meP = S.players.find(x => x.id === S.you), autoOn = !!(meP && meP.auto);
+  const autoBtn = meP && !S.spectator ? `<button class="vbtn ${autoOn ? 'on' : ''}" data-auto title="${tr('لعب تلقائي', 'Auto-play')}">🤖${autoOn ? ' ' + tr('تلقائي ✓', 'Auto ✓') : ''}</button>` : '';
+  const qa = `<span class="qa">${autoBtn}${chatBtn()}<button class="vbtn ${reactOpen ? 'on' : ''}" data-react title="${tr('إيموجي', 'Emoji')} (${keyName(KB.react)})">😀</button></span>`;
   const rpanel = reactOpen ? `<div class="rpanel">${REACTS.map((e, i) => `<button data-re="${e}" title="${i + 1}">${e}</button>`).join('')}</div>` : '';
 
   $app.innerHTML = `<div class="game"><div class="main ${others.length >= 4 ? 'crowd' : ''}">
@@ -1264,7 +1268,7 @@ function game() {
     <div class="ticker" data-log>${S.log.slice(-3).map(l => `<div>${esc(l)}</div>`).join('')}<span class="lg ${fresh ? 'new' : ''}">${tr('السجل ▲', 'Log ▲')}</span></div>
     <div class="table ${others.length >= 4 ? 'compact' : ''}">${others.map(playerHTML).join('')}</div>
     ${me ? `<div class="bar">${rpanel}<div class="info"><span class="vo">${voiceUI()}</span>${qa}</div>
-      ${playerHTML(me)}${bar}</div>` : `<div class="bar">${rpanel}<div class="info"><span class="vo">${voiceUI()}</span>${qa}</div><div class="eye">${tr('👁 أنت تشاهد الآن — تنضم لاعباً عند بدء لعبة جديدة', '👁 You are spectating — you join as a player when a new game starts')}</div></div>`}</div>
+      ${autoOn ? `<div class="autobar" data-auto>${tr('🤖 اللعب التلقائي مفعّل — اضغط للإيقاف', '🤖 Auto-play is on — tap to stop')}</div>` : ''}${playerHTML(me)}${bar}</div>` : `<div class="bar">${rpanel}<div class="info"><span class="vo">${voiceUI()}</span>${qa}</div><div class="eye">${tr('👁 أنت تشاهد الآن — تنضم لاعباً عند بدء لعبة جديدة', '👁 You are spectating — you join as a player when a new game starts')}</div></div>`}</div>
     <aside class="side">
       <div class="sbox"><h3>${tr('رمز الغرفة', 'Room code')}${S.locked ? ' 🔒' : ''}</h3><div class="bigcode">${esc(S.code)}</div>${S.locked ? '' : `<div class="r2"><button class="btn" data-share>📤 ${tr('مشاركة', 'Share')}</button><button class="btn alt" data-copy>📋 ${tr('نسخ', 'Copy')}</button></div>`}</div>
       <div class="sbox"><h3>${tr('الترتيب', 'Standings')}</h3>${ranks}</div>
