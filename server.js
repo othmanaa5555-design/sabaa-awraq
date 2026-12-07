@@ -200,10 +200,13 @@ function applyCard(room, p, c) {
   }
 }
 
-function drawFor(room, p) {
+function drawFor(room, p, series) {   // series: {i, n} عند «اسحب ثلاثاً» لعرض البطاقات واحدة واحدة
   const c = draw(room);
   if (!c) { room.over = 'nodeck'; return false; }
   log(room, `${p.name} سحب ${cardName(c)}`, `${p.name} drew ${cardName(c, true)}`);
+  const dup = c.k === 'n' && p.nums.includes(c.v), res = dup ? (p.sc ? 'save' : 'dup') : 'ok';
+  if (series || dup)   // حدث عرض للعملاء: البطاقة وحالة اليد قبلها (للتكرار والسحب الثلاثي فقط)
+    emit(room, { k: 'draw', actor: p.id, ck: c.k, v: c.v, res, i: series ? series.i : 0, n: series ? series.n : 1, hand: { nums: p.nums.slice(), mods: p.mods.slice(), sc: p.sc, rev: p.rev, jk: p.jk.slice() } });
   applyCard(room, p, c);
   return true;
 }
@@ -241,7 +244,7 @@ function resolveAction(room, card, target, actorId, kind) {
     log(room, `🃏 ${target.name} يسحب ثلاث بطاقات`, `🃏 ${target.name} draws three cards`);
     for (let i = 0; i < 3; i++) {
       if (target.status !== 'active' || room.over) break;
-      if (!drawFor(room, target)) break;
+      if (!drawFor(room, target, { i, n: 3 })) break;
     }
   }
 }
@@ -328,6 +331,7 @@ function prepareNext(room) {
 }
 function toLobby(room) {
   clearTimeout(room.timer); clearTimeout(room.nextTimer); room.nextAt = null;
+  room.peeked = null; room.keepTurn = null; room.ready = []; room.stage = null; room.over = null; room.lucky = null; room.deadline = null;
   room.phase = 'lobby'; room.winner = null; room.log = []; room.lastRound = null; room.pending = null; room.queue = [];
   room.players.forEach(p => { p.total = 0; p.nums = []; p.mods = []; p.sc = false; p.rev = false; p.jk = []; p.skip = false; p.status = 'out'; });
 }
@@ -639,7 +643,7 @@ function onMessage(ws, raw) {
       }
       break;
     case 'tolobby':
-      if (room.phase === 'gameEnd' && isHost) { prepareNext(room); toLobby(room); broadcast(room); }
+      if (room.phase !== 'lobby' && isHost) { prepareNext(room); toLobby(room); broadcast(room); }   // المضيف يُنهي اللعب ويعيد الجميع للوبي (مع تأكيد في الواجهة)
       break;
     case 'settings':   // المضيف فقط وفي اللوبي
       if (isHost && room.phase === 'lobby') {

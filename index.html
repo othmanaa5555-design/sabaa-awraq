@@ -332,6 +332,19 @@ html[dir=ltr] .pt .hd .nm{text-align:left}
 .ch.ok{background:#14532d;color:#bbf7d0}.ch.bot{opacity:.6}.ch.away{opacity:.55;text-decoration:line-through}.ch.me{outline:2px solid var(--acc)}
 @keyframes rp{50%{opacity:.3}}
 .rbar{height:5px;background:#0004;border-radius:5px;overflow:hidden;margin-top:8px}.rbar i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,var(--acc));transition:width .4s}
+.rving .ticker,.rving .logfull{visibility:hidden}
+.rvbox{position:fixed;left:0;right:0;top:22%;z-index:60;display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none;opacity:0;transform:scale(.6);transition:opacity .25s,transform .4s cubic-bezier(.2,1.4,.4,1)}
+.rvbox.show{opacity:1;transform:scale(1)}
+.rvc{direction:ltr;width:112px;height:156px;border-radius:14px;display:grid;place-items:center;font-weight:900;font-size:3.7rem;color:#fff;background:hsl(var(--h,0) 65% 42%);border:4px solid hsl(var(--h,0) 80% 70%);box-shadow:0 14px 40px #000a}
+.rvc.m{background:#a9742a;border-color:#ffd166}.rvc.a{background:#5b2aa6;border-color:#b79cf5;font-size:3rem}
+.rvbox.bad .rvc{border-color:#ff5d5d;box-shadow:0 0 44px #ff5d5d}.rvbox.good .rvc{border-color:#4ade80;box-shadow:0 0 36px #4ade80}
+.rvwho{background:#000b;padding:5px 16px;border-radius:99px;font-weight:800;font-size:.95rem}
+.rvmsg{font-weight:800;font-size:1.15rem;background:#000b;padding:6px 16px;border-radius:99px;min-height:0}.rvmsg:empty{display:none}
+.rvbox.bad .rvmsg{background:#7f1d1d}.rvbox.good .rvmsg{background:#14532d}
+.rvdots{display:flex;gap:7px}.rvdots i{width:12px;height:12px;border-radius:50%;background:#fff3;border:2px solid #fff7}.rvdots i.on{background:#ffd166;border-color:#ffd166}.rvdots i.cur{border-color:#fff;animation:rvp 1s infinite}
+@keyframes rvp{50%{transform:scale(1.3)}}
+.card.dupf{animation:dupf .5s infinite;border-color:#ff5d5d !important;box-shadow:0 0 14px #ff5d5d;z-index:2;position:relative}
+@keyframes dupf{50%{transform:scale(1.2)}}
 </style>
 </head>
 <body>
@@ -450,10 +463,11 @@ async function syncWake() {
 }
 
 let endAt = 0, nextLocal = 0;   // انتظار قصير بعد انتهاء الجولة لنرى آخر بطاقة قبل نافذة النتائج
-const endWaiting = () => Date.now() < endAt;
+const endWaiting = () => Date.now() < endAt || revealing;
 function onState(s) {
   sfxFromState(S, s);
   if (S && S.phase === 'playing' && (s.phase === 'roundEnd' || s.phase === 'gameEnd')) { endAt = Date.now() + (s.phase === 'gameEnd' ? 2600 : 2200); setTimeout(() => { if (S && S.phase !== 'playing' && S.phase !== 'lobby' && !menuOpen) render(); }, (s.phase === 'gameEnd' ? 2600 : 2200) + 50); }
+  if (S && S.phase !== 'lobby' && s.phase === 'lobby') { toast(tr('🏠 أُعيد الجميع إلى اللوبي', '🏠 Everyone is back in the lobby')); menuOpen = null; reactOpen = false; }
   S = s; errMsg = '';
   nextLocal = s.nextIn != null && s.phase === 'roundEnd' ? Date.now() + s.nextIn : 0;
   const mine = s.players.find(p => p.id === s.you); V.forced = !!(mine && mine.forced);
@@ -467,7 +481,51 @@ function onState(s) {
 
 /* ---------- إشعارات الأكشن ---------- */
 const bq = []; let bbusy = false;
-function queueBanner(ev) { bq.push(ev); if (!bbusy) nextBanner(); }
+function queueBanner(ev) {
+  if (ev.k === 'draw') { if (!animOn || document.hidden) return; dq.push(ev); if (!revealing) runReveal(); return; }
+  if (revealing) { held.push(ev); return; }
+  bq.push(ev); if (!bbusy) nextBanner();
+}
+/* عرض السحب: كل بطاقة تظهر كبيرة وحدها (السحب الثلاثي والتكرار)، واليد تُعرض كما كانت قبلها حتى تنتهي العروض */
+const dq = [], held = []; let revealing = false, rv = null;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function rvPlayer(p) {
+  if (!rv || p.id !== rv.pid) return p;
+  const h = rv.hand;
+  return { ...p, nums: h.nums, mods: h.mods, sc: h.sc, rev: h.rev, jk: h.jk, status: 'active', score: scoreOf(h.nums, h.mods) };
+}
+function bigCardHTML(ev) {
+  if (ev.ck === 'n') return `<div class="rvc" style="--h:${ev.v * 27}">${ev.v}</div>`;
+  if (ev.ck === 'm') return `<div class="rvc m">${ev.v === 'x2' ? '×2' : '+' + ev.v}</div>`;
+  return `<div class="rvc a">${({ freeze: '🧊', triple: '🃏', sc: '🛡️', joker: '★', rev: '↩️', skip: '⏳', peek: '🔍', swap: '🔀' })[ev.v] || '?'}</div>`;
+}
+async function runReveal() {
+  revealing = true; document.body.classList.add('rving');
+  const box = document.createElement('div'); box.className = 'rvbox'; document.body.appendChild(box);
+  while (dq.length && S) {
+    const ev = dq.shift(), h = ev.hand, nm = pname(ev.actor), mine = ev.actor === S.you;
+    rv = { pid: ev.actor, hand: { nums: h.nums.slice(), mods: h.mods.slice(), sc: h.sc, rev: h.rev, jk: h.jk.slice() }, flash: null };
+    const head = ev.n > 1 ? `<div class="rvdots">${Array.from({ length: ev.n }, (_, k) => `<i class="${k < ev.i ? 'on' : k === ev.i ? 'cur' : ''}"></i>`).join('')}</div>` : '';
+    const who = `<div class="rvwho">${mine ? tr('أنت', 'You') : esc(nm)}${ev.n > 1 ? ' · ' + tr(`الورقة ${ev.i + 1} من ${ev.n}`, `Card ${ev.i + 1} of ${ev.n}`) : ''}</div>`;
+    box.innerHTML = `${head}${who}${bigCardHTML(ev)}<div class="rvmsg"></div>`; box.className = 'rvbox show';
+    render(); sfx('flip', ev.ck === 'n' ? ev.v : 6);
+    await sleep(750);
+    if (ev.res === 'dup' || ev.res === 'save') {
+      rv.flash = ev.v; box.className = 'rvbox show ' + (ev.res === 'dup' ? 'bad' : 'good');
+      box.querySelector('.rvmsg').textContent = ev.res === 'dup' ? tr(`⚠️ ${ev.v} مكررة!`, `⚠️ Duplicate ${ev.v}!`) : tr(`🛡️ ${ev.v} مكررة — أنقذتها فرصة ثانية`, `🛡️ Duplicate ${ev.v} — saved by Shield`);
+      render(); sfx(ev.res === 'dup' ? 'warn' : 'shield'); await sleep(1500);
+      if (ev.res === 'save') { rv.hand.sc = false; rv.flash = null; }
+    } else {
+      if (ev.ck === 'n') rv.hand.nums.push(ev.v); else if (ev.ck === 'm') rv.hand.mods.push(ev.v);
+    }
+    box.className = 'rvbox'; render(); await sleep(dq.length ? 380 : 250);
+  }
+  rv = null; revealing = false; document.body.classList.remove('rving'); box.remove();
+  endAt = Date.now() + 700; setTimeout(() => { if (!menuOpen || menuOpen === 'tolobby') render(); }, 750);
+  render();
+  while (held.length) bq.push(held.shift());
+  if (!bbusy) nextBanner();
+}
 function nextBanner() {
   const ev = bq.shift(); if (!ev || !S) { bq.length = 0; bbusy = false; return; }
   bbusy = true;
@@ -637,6 +695,8 @@ function bindVoice() {
   document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { menuOpen = null; render(); });
   document.querySelectorAll('[data-th]').forEach(b => b.onclick = () => setTheme(b.dataset.th));
   document.querySelectorAll('[data-theme-cycle]').forEach(b => b.onclick = () => setTheme(nextTheme()));
+  document.querySelectorAll('[data-tlopen]').forEach(b => b.onclick = () => { menuOpen = 'tolobby'; render(); });
+  document.querySelectorAll('[data-tlyes]').forEach(b => b.onclick = () => { menuOpen = null; send({ t: 'tolobby' }); });
   document.querySelectorAll('[data-yes]').forEach(b => b.onclick = () => { menuOpen = null; voiceLeave(); send({ t: 'leave' }); });
   document.querySelectorAll('[data-hm]').forEach(b => b.onclick = e => { e.stopPropagation(); send({ t: 'hostmute', id: b.dataset.hm, on: b.dataset.on === '1' }); });
   document.querySelector('[data-hmall]')?.addEventListener('click', () => send({ t: 'hostmute', id: 'all', on: true }));
@@ -956,14 +1016,15 @@ function lobby() {
   document.querySelectorAll('[data-lock]').forEach(b => b.onclick = () => send({ t: 'lock', on: !S.locked }));
   document.getElementById('bot')?.addEventListener('click', () => send({ t: 'bot' }));
   document.getElementById('start')?.addEventListener('click', () => send({ t: 'start' }));
-  document.getElementById('leave').onclick = () => { voiceLeave(); send({ t: 'leave' }); };
+  document.getElementById('leave').onclick = () => { menuOpen = 'confirm'; render(); };
   overlays();
 }
 
 function cardsHTML(p) {
+  const fl = rv && rv.pid === p.id ? rv.flash : null;
   const list = [];
   const jk = (p.jk || []).slice();
-  for (const v of p.nums) { const ji = jk.indexOf(v); if (ji >= 0) { jk.splice(ji, 1); list.push(`<div class="card n j #" style="--h:${v * 27}" title="${tr('جوكر', 'Joker')}">${v}</div>`); } else list.push(`<div class="card n #" style="--h:${v * 27}">${v}</div>`); }
+  for (const v of p.nums) { const ji = jk.indexOf(v); if (ji >= 0) { jk.splice(ji, 1); list.push(`<div class="card n j #" style="--h:${v * 27}" title="${tr('جوكر', 'Joker')}">${v}</div>`); } else list.push(`<div class="card n # ${v === fl ? 'dupf' : ''}" style="--h:${v * 27}">${v}</div>`); }
   for (const v of p.mods) list.push(`<div class="card m #">${v === 'x2' ? '×2' : '+' + v}</div>`);
   if (p.sc) list.push(`<div class="card a #" title="${tr('فرصة ثانية', 'Shield')}">🛡️</div>`);
   if (p.rev) list.push(`<div class="card a held #" title="${tr('عكس', 'Reflect')}">↩️</div>`);
@@ -991,6 +1052,7 @@ function swapDelta(t) {   // أثر التبديل عليك: نقاط جولتك
   return `<span class="risk ${d > 0 ? 'ok' : d < 0 ? 'hi' : ''}">${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d)} ${tr('لك', 'to you')}</span>`;
 }
 function playerHTML(p) {
+  p = rvPlayer(p);
   const turn = S.phase === 'playing' && S.turn === p.id;
   const tag = p.removed ? `<span class="tag busted">${tr('🚫 طُرد', '🚫 Kicked')}</span>` : p.away ? `<span class="tag">${tr('⏳ بعيد', '⏳ Away')}</span>` : p.skip ? `<span class="tag">${tr('⏳ يتخطى دوره', '⏳ Skips turn')}</span>` : stName(p.status) ? `<span class="tag ${p.status}">${stName(p.status)}</span>` : '';
   const vc = p.forced ? ' 🔒' : p.voice ? (p.muted ? ' 🔇' : ' 🎙️') : '';
@@ -1040,8 +1102,8 @@ function game() {
       <div class="sbox"><h3>${tr('اختصارات', 'Shortcuts')} <button class="x kbedit" data-keys title="${tr('تخصيص', 'Customize')}">⌨️ ${tr('تخصيص', 'Edit')}</button></h3><div style="font-size:.88rem;line-height:1.9">${kbHint()}</div></div>
     </aside></div>`;
   const lf = document.getElementById('logfull'); if (lf) lf.scrollTop = lf.scrollHeight;
-  document.getElementById('hit')?.addEventListener('click', () => send({ t: 'hit' }));
-  document.getElementById('stay')?.addEventListener('click', () => send({ t: 'stay' }));
+  document.getElementById('hit')?.addEventListener('click', () => { if (!revealing) send({ t: 'hit' }); });
+  document.getElementById('stay')?.addEventListener('click', () => { if (!revealing) send({ t: 'stay' }); });
 
   const exd = k => { const e = EXTRAS.find(x => x[0] === k); return e ? `<div class="sub" style="margin:0;font-size:.85rem">${e[3][lang === 'en' ? 1 : 0]}</div>` : ''; };
   if (needTarget && S.pending.kind === 'value') modal(`<h2>${actName('joker')}</h2>${exd('joker')}<div class="sub" style="margin:0">${tr('اختر قيمة الجوكر (المعتمة عندك مسبقاً)', 'Choose the Joker value (greyed ones you already hold)')}</div>
@@ -1064,7 +1126,7 @@ function game() {
   tick();
 }
 function overlays() {
-  if (menuOpen === 'log') { logSeen = S.log.length; logModal(); } else if (menuOpen === 'menu') menuModal(); else if (menuOpen === 'confirm') confirmModal();
+  if (menuOpen === 'log') { logSeen = S.log.length; logModal(); } else if (menuOpen === 'menu') menuModal(); else if (menuOpen === 'confirm') confirmModal(); else if (menuOpen === 'tolobby') toLobbyModal();
   else if (menuOpen === 'keys') keysModal(); else if (menuOpen === 'chat') chatModal(); else if (menuOpen === 'install') installModal();
   else if (menuOpen && menuOpen.includes(':')) actionConfirm(...menuOpen.split(':'));
 }
@@ -1088,6 +1150,7 @@ function menuModal() {
     <button class="btn alt" data-keys>⌨️ ${tr('اختصارات لوحة المفاتيح', 'Keyboard shortcuts')}</button>
     ${standalone() ? '' : `<button class="btn alt" data-install>📲 ${tr('تثبيت كتطبيق', 'Install app')}</button>`}
     ${host && anyVoice ? `<button class="btn alt" data-hmall>${tr('🔇 كتم جميع اللاعبين', '🔇 Mute all players')}</button>` : ''}
+    ${host && S.phase !== 'lobby' ? `<button class="btn alt" data-tlopen>${tr('🏠 إعادة الجميع إلى اللوبي', '🏠 Send everyone to the lobby')}</button>` : ''}
     ${host ? `<button class="swt ${S.locked ? 'on' : ''}" data-lockm><span>${tr('🔒 قفل الغرفة (منع أي دخول جديد)', '🔒 Lock room (no new joins)')}</span><i class="tg"></i></button>` : ''}
     ${host ? `<button class="swt ${S.specAllow !== false ? 'on' : ''}" data-specvm><span>${tr('🎧 السماح للمشاهدين بسماع الصوت', '🎧 Let spectators hear voice')}</span><i class="tg"></i></button>` : ''}
     ${host ? `<button class="swt ${S.chatOn !== false ? 'on' : ''}" data-chatm><span>${tr('💬 تفعيل الدردشة النصية', '💬 Enable text chat')}</span><i class="tg"></i></button>` : ''}
@@ -1102,6 +1165,11 @@ function actionConfirm(kind, id) {
   modal(`<h2>${give ? tr('👑 نقل الإدارة', '👑 Transfer host') : tr('🚫 طرد لاعب', '🚫 Kick player')}</h2>
     <div class="sub" style="margin:0">${give ? tr(`ستصبح <b>${esc(p.name)}</b> المضيف، وتفقد أنت صلاحيات الإدارة.`, `<b>${esc(p.name)}</b> becomes the host and you lose host powers.`) : tr(`سيُطرد <b>${esc(p.name)}</b> من الغرفة${S.phase === 'lobby' ? '.' : '. يكمل لاعب آلي دوره في الجولة الحالية ثم يُزال.'}`, `<b>${esc(p.name)}</b> will be kicked from the room${S.phase === 'lobby' ? '.' : '. A bot finishes their turn this round, then they are removed.'}`)}</div>
     <button class="btn danger" data-do="${kind}:${id}">${give ? tr('نعم، انقل الإدارة', 'Yes, transfer') : tr('نعم، اطرده', 'Yes, kick')}</button><button class="btn alt" data-close>${tr('إلغاء', 'Cancel')}</button>`);
+}
+function toLobbyModal() {
+  modal(`<h2>${tr('🏠 العودة إلى اللوبي؟', '🏠 Back to the lobby?')}</h2>
+    <div class="sub" style="margin:0">${tr('سيُنهى اللعب الحالي لجميع اللاعبين، وتُصفَّر النقاط، ثم تعودون معاً إلى اللوبي. لا يمكن التراجع.', 'The current game ends for everyone, scores reset, and you all return to the lobby together. This cannot be undone.')}</div>
+    <button class="btn danger" data-tlyes>${tr('نعم، أعد الجميع إلى اللوبي', 'Yes, send everyone to the lobby')}</button><button class="btn alt" data-close>${tr('إلغاء', 'Cancel')}</button>`);
 }
 function confirmModal() {
   const others = S.players.some(p => p.id !== S.you && !p.bot && p.connected);
@@ -1224,8 +1292,8 @@ addEventListener('keydown', e => {
     if ((c === 'Enter' || c === 'NumpadEnter') && tgtSel) { e.preventDefault(); send({ t: 'target', id: tgtSel }); return; }
   }
   if (S.turn === S.you && !S.pending) {
-    if (c === KB.hit || (c === 'Space' && !Object.values(KB).includes('Space'))) { e.preventDefault(); send({ t: 'hit' }); }
-    else if (c === KB.stay) send({ t: 'stay' });
+    if (c === KB.hit || (c === 'Space' && !Object.values(KB).includes('Space'))) { e.preventDefault(); if (!revealing) send({ t: 'hit' }); }
+    else if (c === KB.stay) { if (!revealing) send({ t: 'stay' }); }
   }
 });
 
