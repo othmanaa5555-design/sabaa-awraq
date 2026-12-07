@@ -433,6 +433,10 @@ html[data-theme=sand]{--bgimg:radial-gradient(800px 520px at 50% -10%,#6b4a32 0,
 html[data-theme=cobalt]{--bgimg:radial-gradient(800px 520px at 50% -10%,#2a3f9e 0,#162266 62%,#0d1445 100%);--bar:#18247a;--bar2:#131d66;--card:#1f2f8c;--me:#2b3ea8;--pill:#2b3ea8;--sheet:#1f2f8c;--bd:#4a5fd0;--panel:#18247acc;--acc:#ffd54a;--accg:#ffd54a44;--btn:#3b5bff;--btn2:#2a40c0;--txt:#eef1ff}
 html[data-theme=olive]{--bgimg:radial-gradient(800px 520px at 50% -10%,#4a5326 0,#2a3016 62%,#1a1f0d 100%);--bar:#313a19;--bar2:#2a3115;--card:#3a4520;--me:#48562a;--pill:#48562a;--sheet:#3a4520;--bd:#6a7a3a;--panel:#313a19cc;--acc:#e8d77a;--accg:#e8d77a44;--btn:#7a9a2a;--btn2:#587220;--txt:#f4f6e4}
 .modal{transition:background .25s}.modal .sheet{transition:opacity .25s,transform .25s}.modal.peek{background:transparent}.modal.peek .sheet{opacity:.06;pointer-events:none}
+.wh{display:inline-block;width:1em;height:1em;border-radius:50%;border:.07em solid #fff;position:relative;background:conic-gradient(#22c55e 0 25%,#ef4444 0 50%,#f59e0b 0 75%,#06b6d4 0 100%);vertical-align:middle}
+.wh:before{content:"";position:absolute;top:-.2em;left:50%;transform:translateX(-50%);border:.11em solid transparent;border-top:.2em solid #fff;border-bottom:0}
+.wh.s:after{content:"";position:absolute;inset:.3em;border-radius:50%;background:#4c1d95;border:.04em solid #fff}
+.xic .wh{font-size:1.5rem}
 </style>
 </head>
 <body>
@@ -448,19 +452,25 @@ let lang = localStorage.svlang === 'en' ? 'en' : 'ar';
 const tr = (ar, en) => lang === 'en' ? en : ar;
 const APP_VERSION = '__APP_VERSION__';   // يستبدلها الخادم عند التقديم
 const verTag = () => APP_VERSION.startsWith('__') ? '' : APP_VERSION;
+const WHEELI = '<span class="wh s"></span>';   // رمز «عجلة الحظ»: عجلة ملونة بمركز
 const FANI = '<span class="mk fan"><i></i><i></i><i></i></span>';   // رسم «اسحب ثلاثاً»: ثلاث أوراق مروحة
-const ACT = { freeze: ['تجميد 🧊', 'Ice 🧊'], triple: ['اسحب ثلاثاً 📥', 'Triple Draw 📥'], sc: ['فرصة ثانية 🛡️', 'Shield 🛡️'], joker: ['جوكر 🃏', 'Joker 🃏'], rev: ['عكس ↩️', 'Reflect ↩️'], skip: ['تأجيل ⏳', 'Skip ⏳'], peek: ['كشف 🔍', 'Peek 🔍'], swap: ['تبديل 🔀', 'Swap 🔀'] };
+const ACT = { freeze: ['تجميد 🧊', 'Ice 🧊'], triple: ['اسحب ثلاثاً 📥', 'Triple Draw 📥'], sc: ['فرصة ثانية 🛡️', 'Shield 🛡️'], joker: ['جوكر 🃏', 'Joker 🃏'], rev: ['عكس ↩️', 'Reflect ↩️'], skip: ['تأجيل ⏳', 'Skip ⏳'], peek: ['كشف 🔍', 'Peek 🔍'], swap: ['تبديل 🔀', 'Swap 🔀'], force: ['إجبار 🎯', 'Force 🎯'], cut: ['قصّ ✂️', 'Cut ✂️'], steal: ['سرقة 🧲', 'Steal 🧲'], ins: ['تأمين 🛟', 'Insure 🛟'], wheel: ['عجلة الحظ 🎡', 'Lucky Wheel 🎡'] };
 const EXTRAS = [
   ['joker', '🃏', ['جوكر', 'Joker'], ['رقم تختار قيمته من 1 إلى 12 عند سحبه، بشرط ألا تكرر رقماً عندك. أقوى بطاقة أرقام.', 'A number you choose (1–12) when drawn, as long as you do not already hold it. The strongest number card.']],
-  ['rev', '↩️', ['عكس', 'Reflect'], ['تبقى معك. إذا اختارك لاعب بتجميد أو «اسحب ثلاثاً» تعيد الأثر عليه ثم تختفي.', 'Stays in your hand. If someone targets you with Ice or Triple Draw, it bounces back on them, then disappears.']],
+  ['rev', '↩️', ['عكس', 'Reflect'], ['تبقى معك. إذا اختارك لاعب بتجميد أو «اسحب ثلاثاً» أو «إجبار» تعيد الأثر عليه ثم تختفي.', 'Stays in your hand. If someone targets you with Ice or Triple Draw, it bounces back on them, then disappears.']],
   ['skip', '⏳', ['تأجيل', 'Skip'], ['تختار لاعباً يتخطى دوره القادم ويفوّت فرصة السحب.', 'Pick a player who skips their next turn and misses a draw.']],
   ['peek', '🔍', ['كشف', 'Peek'], ['ترى أول 3 بطاقات في أعلى المجموعة ثم تقرر السحب أو التوقف.', 'See the top 3 cards of the deck, then decide to draw or stay.']],
+  ['force', '🎯', ['إجبار', 'Force'], ['تختار لاعباً فيسحب بطاقة فوراً رغماً عنه. قد تُسقطه بتكرار أو تُفيده برقم جيد.', 'Pick a player who must draw a card right now. It may bust them or help them.']],
+  ['cut', '✂️', ['قصّ', 'Cut'], ['تختار لاعباً فتُنصَّف نقاطه في هذه الجولة. تُضعف المتصدر.', 'Pick a player: their points this round are halved.']],
+  ['steal', '🧲', ['سرقة', 'Steal'], ['تأخذ رقماً عشوائياً من لاعب (لا يكون عندك مثله). إن لم يوجد ما يُسرق لا يحدث شيء.', 'Take a random number card from a player (one you do not hold). Nothing happens if there is none.']],
+  ['ins', '🛟', ['تأمين', 'Insure'], ['تبقى معك. إن خسرت الجولة بتكرار تحتفظ بنصف نقاطك بدل الصفر ثم تختفي.', 'Stays in your hand. If you bust you keep half your points instead of zero, then it is used up.']],
+  ['wheel', WHEELI, ['عجلة الحظ', 'Lucky Wheel'], ['عند سحبها تدور العجلة: +10 نقاط، أو −5، أو درع، أو تجميد نفسك.', 'When drawn the wheel spins: +10 points, −5, a Shield, or you freeze yourself.']],
   ['swap', '🔀', ['تبديل', 'Swap'], ['تتبادل أرقامك مع لاعب تختاره (أرقام فقط، دون المضاعف أو الأكشن).', 'Swap your number cards with a player you choose (numbers only, not modifiers or actions).']],
 ];
 const exName = k => { const e = EXTRAS.find(x => x[0] === k); return e ? e[2][lang === 'en' ? 1 : 0] : k; };
 const exCard = e => `<div class="xcc"><div class="xic ${e[0] === 'joker' ? 'j' : ''}">${e[1]}</div><div class="xtx"><b>${e[2][lang === 'en' ? 1 : 0]}</b>${e[3][lang === 'en' ? 1 : 0]}</div>`;
 const extrasOn = () => EXTRAS.filter(e => S && S.extras && S.extras[e[0]]);
-const miniCard = c => c.k === 'n' ? `<div class="card" style="--h:${c.v * 27}">${c.v}</div>` : c.k === 'm' ? `<div class="card m">${c.v === 'x2' ? '×2' : '+' + c.v}</div>` : `<div class="card a" title="${esc(actName(c.v))}">${({ freeze: '🧊', triple: FANI, sc: '🛡️', joker: '🃏', rev: '↩️', skip: '⏳', peek: '🔍', swap: '🔀' })[c.v] || '?'}</div>`;
+const miniCard = c => c.k === 'n' ? `<div class="card" style="--h:${c.v * 27}">${c.v}</div>` : c.k === 'm' ? `<div class="card m">${c.v === 'x2' ? '×2' : '+' + c.v}</div>` : `<div class="card a" title="${esc(actName(c.v))}">${({ freeze: '🧊', triple: FANI, sc: '🛡️', joker: '🃏', rev: '↩️', skip: '⏳', peek: '🔍', swap: '🔀', force: '🎯', cut: '✂️', steal: '🧲', ins: '🛟', wheel: WHEELI })[c.v] || '?'}</div>`;
 const actName = k => ACT[k][lang === 'en' ? 1 : 0];
 const STAT = { busted: ['💥 خسر', '💥 Bust'], stayed: ['✋ توقف', '✋ Stayed'], frozen: ['🧊 مجمّد', '🧊 Frozen'] };
 const stName = k => STAT[k] ? STAT[k][lang === 'en' ? 1 : 0] : '';
@@ -592,7 +602,7 @@ function rvPlayer(p) {
 function bigCardHTML(ev) {
   if (ev.ck === 'n') return `<div class="rvc" style="--h:${ev.v * 27}">${ev.v}</div>`;
   if (ev.ck === 'm') return `<div class="rvc m">${ev.v === 'x2' ? '×2' : '+' + ev.v}</div>`;
-  return `<div class="rvc a">${({ freeze: '🧊', triple: FANI, sc: '🛡️', joker: '🃏', rev: '↩️', skip: '⏳', peek: '🔍', swap: '🔀' })[ev.v] || '?'}</div>`;
+  return `<div class="rvc a">${({ freeze: '🧊', triple: FANI, sc: '🛡️', joker: '🃏', rev: '↩️', skip: '⏳', peek: '🔍', swap: '🔀', force: '🎯', cut: '✂️', steal: '🧲', ins: '🛟', wheel: WHEELI })[ev.v] || '?'}</div>`;
 }
 async function runReveal() {
   revealing = true; document.body.classList.add('rving');
@@ -632,10 +642,14 @@ function nextBanner() {
     case 'triple': txt = self ? tr('📥 ستسحب 3 بطاقات', '📥 You will draw 3 cards') : toMe ? tr(`📥 ${A} اختارك لسحب 3 بطاقات!`, `📥 ${A} picked you to draw 3 cards!`) : ev.actor === me ? tr(`📥 ${T} سيسحب 3 بطاقات`, `📥 ${T} will draw 3 cards`) : tr(`📥 ${A} اختار ${T} لسحب 3 بطاقات`, `📥 ${A} picked ${T} to draw 3 cards`); cls = toMe ? 'bad' : ''; break;
     case 'scgive': txt = ev.target === me ? tr(`🛡️ ${A} أعطاك «فرصة ثانية»`, `🛡️ ${A} gave you Shield`) : tr(`🛡️ ${A} أعطى «فرصة ثانية» إلى ${T}`, `🛡️ ${A} gave Shield to ${T}`); cls = ev.target === me ? 'good' : ''; break;
     case 'scsave': txt = ev.actor === me ? tr('🛡️ «فرصة ثانية» أنقذتك!', '🛡️ Shield saved you!') : tr(`🛡️ «فرصة ثانية» أنقذت ${A}`, `🛡️ Shield saved ${A}`); cls = ev.actor === me ? 'good' : ''; break;
-    case 'bust': txt = ev.actor === me ? tr('💥 خسرت الجولة', '💥 You busted') : tr(`💥 ${A} خسر الجولة`, `💥 ${A} busted`); cls = ev.actor === me ? 'bad' : ''; break;
+    case 'bust': txt = ev.actor === me ? tr('💥 خسرت الجولة', '💥 You busted') + (ev.ins ? tr(` — 🛟 احتفظت بـ ${ev.ins}`, ` — 🛟 kept ${ev.ins}`) : '') : tr(`💥 ${A} خسر الجولة`, `💥 ${A} busted`) + (ev.ins ? tr(` — 🛟 احتفظ بـ ${ev.ins}`, ` — 🛟 kept ${ev.ins}`) : ''); cls = ev.actor === me ? 'bad' : ''; break;
     case 'reflect': txt = ev.actor === me ? tr(`↩️ عكست البطاقة على ${T}!`, `↩️ You reflected it onto ${T}!`) : ev.target === me ? tr(`↩️ ${A} عكس البطاقة عليك!`, `↩️ ${A} reflected it onto you!`) : tr(`↩️ ${A} عكس البطاقة على ${T}`, `↩️ ${A} reflected it onto ${T}`); cls = ev.target === me ? 'bad' : ev.actor === me ? 'good' : ''; break;
     case 'skip': txt = ev.target === me ? tr(`⏳ ${A} سيجعلك تتخطى دورك القادم`, `⏳ ${A} makes you skip your next turn`) : ev.actor === me ? tr(`⏳ ${T} سيتخطى دوره القادم`, `⏳ ${T} will skip their next turn`) : tr(`⏳ ${A} جعل ${T} يتخطى دوره`, `⏳ ${A} made ${T} skip a turn`); cls = ev.target === me && ev.actor !== me ? 'bad' : ''; break;
     case 'swap': txt = ev.actor === me ? tr(`🔀 بادلت أرقامك مع ${T}: ${ev.a[0]} ← ${ev.a[1]}`, `🔀 You swapped with ${T}: ${ev.a[0]} → ${ev.a[1]}`) : ev.target === me ? tr(`🔀 ${A} بادل أرقامه معك: ${ev.b[0]} ← ${ev.b[1]}`, `🔀 ${A} swapped with you: ${ev.b[0]} → ${ev.b[1]}`) : tr(`🔀 ${A} بادل أرقامه مع ${T}`, `🔀 ${A} swapped numbers with ${T}`); cls = ev.target === me ? 'bad' : ''; swapAnim(ev); break;
+    case 'force': txt = toMe ? tr(`🎯 ${A} أجبرك على سحب بطاقة!`, `🎯 ${A} forced you to draw a card!`) : self ? tr('🎯 أجبرت نفسك على السحب', '🎯 You forced yourself to draw') : ev.actor === me ? tr(`🎯 أجبرت ${T} على السحب`, `🎯 You forced ${T} to draw`) : tr(`🎯 ${A} أجبر ${T} على السحب`, `🎯 ${A} forced ${T} to draw`); cls = toMe ? 'bad' : ''; break;
+    case 'cut': txt = toMe ? tr(`✂️ ${A} قصّ نقاطك: ${ev.a[0]} ← ${ev.a[1]}`, `✂️ ${A} halved your points: ${ev.a[0]} → ${ev.a[1]}`) : ev.actor === me ? tr(`✂️ قصصت نقاط ${T}: ${ev.a[0]} ← ${ev.a[1]}`, `✂️ You halved ${T}'s points: ${ev.a[0]} → ${ev.a[1]}`) : tr(`✂️ ${A} قصّ نقاط ${T}: ${ev.a[0]} ← ${ev.a[1]}`, `✂️ ${A} halved ${T}'s points: ${ev.a[0]} → ${ev.a[1]}`); cls = toMe ? 'bad' : ''; break;
+    case 'steal': txt = ev.v == null ? (ev.actor === me ? tr(`🧲 لا شيء يُسرق من ${T}`, `🧲 Nothing to steal from ${T}`) : tr(`🧲 ${A} لم يجد ما يسرقه من ${T}`, `🧲 ${A} found nothing to steal from ${T}`)) : toMe ? tr(`🧲 ${A} سرق منك الرقم ${ev.v}!`, `🧲 ${A} stole your ${ev.v}!`) : ev.actor === me ? tr(`🧲 سرقت ${ev.v} من ${T}`, `🧲 You stole ${ev.v} from ${T}`) : tr(`🧲 ${A} سرق ${ev.v} من ${T}`, `🧲 ${A} stole ${ev.v} from ${T}`); cls = toMe ? 'bad' : ''; break;
+    case 'wheel': { const R = { plus: ['+10 نقاط 🎉', '+10 points 🎉'], minus: ['−5 نقاط 😬', '−5 points 😬'], shield: ['«فرصة ثانية» 🛡️', 'a Shield 🛡️'], freeze: ['تجميد نفسه 🧊', 'freezing themselves 🧊'] }[ev.res]; txt = ev.actor === me ? tr(`🎡 دارت العجلة فخرج لك: ${R[0]}`, `🎡 The wheel gave you: ${R[1]}`) : tr(`🎡 ${A} دار العجلة: ${R[0]}`, `🎡 ${A} spun the wheel: ${R[1]}`); cls = ev.res === 'plus' || ev.res === 'shield' ? (ev.actor === me ? 'good' : '') : ev.actor === me ? 'bad' : ''; break; }
     case 'joker': txt = ev.actor === me ? tr(`🃏 استخدمت الجوكر كرقم ${ev.v}`, `🃏 You used the Joker as ${ev.v}`) : tr(`🃏 ${A} استخدم الجوكر كرقم ${ev.v}`, `🃏 ${A} used the Joker as ${ev.v}`); cls = ev.actor === me ? 'good' : ''; break;
     case 'peek': txt = ev.actor === me ? tr('🔍 اطّلعت على أول 3 بطاقات', '🔍 You peeked at the top 3 cards') : tr(`🔍 ${A} اطّلع على أول 3 بطاقات`, `🔍 ${A} peeked at the top 3 cards`); break;
     case 'host': txt = ev.actor === me ? tr('👑 أنت المضيف الآن', '👑 You are the host now') : tr(`👑 ${A} أصبح المضيف`, `👑 ${A} is now the host`); cls = ev.actor === me ? 'good' : ''; break;
@@ -882,7 +896,7 @@ function sfxFromState(o, n) {
   }
 }
 function sfxEvent(ev, toMe) {
-  const m = { freeze: 'freeze', triple: 'whoosh', scgive: 'shield', scsave: 'shield', bust: 'bust', lucky7: 'fanfare', host: 'chime', swap: 'whoosh', skip: 'sting', reflect: 'shield', joker: 'chime', peek: 'blip' }[ev.k];
+  const m = { freeze: 'freeze', triple: 'whoosh', scgive: 'shield', scsave: 'shield', bust: 'bust', lucky7: 'fanfare', host: 'chime', swap: 'whoosh', force: 'sting', cut: 'sting', steal: 'whoosh', wheel: 'chime', skip: 'sting', reflect: 'shield', joker: 'chime', peek: 'blip' }[ev.k];
   if (m) sfx(m);
   if (toMe) setTimeout(() => sfx('warn'), 250);
 }
@@ -1151,6 +1165,7 @@ function cardsHTML(p) {
   for (const v of p.mods) list.push(['m' + v, `<div class="card m #">${v === 'x2' ? '×2' : '+' + v}</div>`]);
   if (p.sc) list.push(['sc', `<div class="card a #" title="${tr('فرصة ثانية', 'Shield')}">🛡️</div>`]);
   if (p.rev) list.push(['rev', `<div class="card a held #" title="${tr('عكس', 'Reflect')}">↩️</div>`]);
+  if (p.ins) list.push(['ins', `<div class="card a held #" title="${tr('تأمين', 'Insure')}">🛟</div>`]);
   const old = prevCount[p.id] ? prevCount[p.id].slice() : null;   // مفاتيح البطاقات في العرض السابق
   const dim = p.status === 'busted' ? ' dim' : '';
   prevCount[p.id] = list.map(x => x[0]);
@@ -1166,6 +1181,7 @@ function tgtHand(p) {
   for (const v of p.mods) l.push(`<div class="card m">${v === 'x2' ? '×2' : '+' + v}</div>`);
   if (p.sc) l.push(`<div class="card a">🛡️</div>`);
   if (p.rev) l.push(`<div class="card a held">↩️</div>`);
+  if (p.ins) l.push(`<div class="card a held">🛟</div>`);
   return `<div class="thand">${l.length ? l.join('') : `<span class="empty">${tr('لا بطاقات', 'No cards')}</span>`}</div>`;
 }
 const scoreOf = (nums, mods) => { let s = nums.reduce((a, b) => a + b, 0); if (mods.includes('x2')) s *= 2; for (const m of mods) if (typeof m === 'number') s += m; return nums.length >= 7 ? s + 15 : s; };
@@ -1184,7 +1200,7 @@ function playerHTML(p) {
   const sev = live && left <= 2 || left <= 0 ? `<div class="sevrow"><div class="sevdots">${[0, 1, 2, 3, 4, 5, 6].map(i => `<i class="${i < p.nums.length ? 'on' : ''}"></i>`).join('')}</div><span>${left <= 0 ? '🎉 ' + tr('سبعة كاملة!', 'Lucky Seven!') : tr('🔥 باقي ', '🔥 ') + left + tr('', ' left')}</span></div>` : '';
   return `<div class="pt ${p.id === S.you ? 'me' : ''} ${turn ? 'turn' : ''} ${live && left === 1 ? 'hot' : ''} ${live ? '' : 'off'} ${!p.bot && !p.connected ? 'dc' : ''}" data-pid="${p.id}">
     <div class="hd">${av(p)}<span class="who"><span class="nm">${turn ? '▶ ' : ''}${esc(p.name)}${p.id === S.you ? ' ' + tr('(أنت)', '(you)') : ''}${wb(p)}${p.bot ? ' 🤖' : !p.connected ? ' 📴' : ''}${vc}</span>
-      <span class="tags">${lead && lead.ids.includes(p.id) ? `<span class="tag crown">👑</span>` : ''}${tag}${!p.bot && !p.connected && !p.removed ? `<span class="tag busted">${tr('📴 غير متصل', '📴 Offline')}</span>` : ''}</span></span>
+      <span class="tags">${lead && lead.ids.includes(p.id) ? `<span class="tag crown">👑</span>` : ''}${tag}${p.cut && p.status !== 'busted' ? `<span class="tag busted">✂️ ½</span>` : ''}${p.bonus && p.status !== 'busted' ? `<span class="tag ${p.bonus > 0 ? 'stayed' : 'busted'}">🎡 ${p.bonus > 0 ? '+' : '−'}${Math.abs(p.bonus)}</span>` : ''}${!p.bot && !p.connected && !p.removed ? `<span class="tag busted">${tr('📴 غير متصل', '📴 Offline')}</span>` : ''}</span></span>
       ${lmBtn(p)}${hostMuteBtn(p)}<span class="sc" title="${tr('نقاط هذه الجولة', 'Round points')}"><b class="score">${p.score}</b><small class="tot" title="${tr('المجموع', 'Total')}">∑ ${p.total}</small></span></div>
     ${sev}${cardsHTML(p)}</div>`;
 }
@@ -1240,7 +1256,7 @@ function game() {
     const selP = tgtSel && S.players.find(x => x.id === tgtSel);
     modal(`<h2>${actName(S.pending.card)}</h2>${exd(S.pending.card)}<div class="sub" style="margin:0">${tr('اختر اللاعب ثم أكّد (أو اضغط رقمه ثم Enter)', 'Choose a player, then confirm (or press their number, then Enter)')}</div>
     ${S.pending.targets.map((id, i) => { const p = S.players.find(x => x.id === id);
-      return `<button class="btn ${id === S.you ? 'alt' : ''} ${id === tgtSel ? 'sel' : ''}" data-t="${id}"><span class="tn">${i + 1}. ${esc(p.name)}${id === S.you ? ' ' + tr('(أنت)', '(you)') : ''}${S.pending.card === 'swap' ? ' ' + swapDelta(p) : ''}</span><span class="ts"><small>${tr('الجولة', 'Round')}</small> <b>${p.score}</b><i>|</i><small>${tr('المجموع', 'Total')}</small> <b>${p.total}</b></span>${tgtHand(p)}</button>`; }).join('')}`
+      return `<button class="btn ${id === S.you ? 'alt' : ''} ${id === tgtSel ? 'sel' : ''}" data-t="${id}"><span class="tn">${i + 1}. ${esc(p.name)}${id === S.you ? ' ' + tr('(أنت)', '(you)') : ''}${S.pending.card === 'swap' ? ' ' + swapDelta(p) : S.pending.card === 'cut' ? ` <span class="risk hi">−${p.score - Math.floor(p.score / 2)}</span>` : ''}</span><span class="ts"><small>${tr('الجولة', 'Round')}</small> <b>${p.score}</b><i>|</i><small>${tr('المجموع', 'Total')}</small> <b>${p.total}</b></span>${tgtHand(p)}</button>`; }).join('')}`
     + `<button class="btn go" id="tconf" ${selP ? '' : 'disabled'}>${selP ? '✔ ' + tr('تأكيد', 'Confirm') + ': ' + actName(S.pending.card) + ' ← ' + esc(selP.name) : tr('اختر لاعباً أولاً', 'Pick a player first')}</button>`,
     el => { el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tgtSel = b.dataset.t; render(); });
             el.querySelector('#tconf')?.addEventListener('click', () => { if (tgtSel) send({ t: 'target', id: tgtSel }); }); });
@@ -1349,7 +1365,7 @@ function endModal() {
     const mark = S.phase === 'gameEnd' ? '' : p.removed ? '' : p.bot || p.ready ? '<span class="mk2 ok">✓</span>' : p.away || !p.connected ? '<span class="mk2 away">📴</span>' : '<span class="mk2 wt">⏳</span>';
     return `<div class="erk ${i === 0 ? 'first' : ''} ${p.id === S.you ? 'me' : ''}"><span class="pos">${i === 0 ? '🥇' : i + 1}</span>${av(p)}
       <span class="en"><b>${esc(p.name)}${p.id === S.you ? ' ' + tr('(أنت)', '(you)') : ''}${p.bot ? ' 🤖' : ''}</b><span class="pb"><i style="width:${pct}%"></i></span></span>
-      <span class="ed"><span dir="ltr" class="dl ${sc.busted ? 'bad' : 'good'}">${sc.busted ? '💥 0' : (sc.lucky7 ? '🎉 ' : '') + '+' + sc.score}</span><b dir="ltr">${p.total}</b></span>${mark}</div>`;
+      <span class="ed"><span dir="ltr" class="dl ${sc.busted && !sc.score ? 'bad' : 'good'}">${sc.busted ? (sc.score ? '🛟 +' + sc.score : '💥 0') : (sc.lucky7 ? '🎉 ' : '') + '+' + sc.score}</span><b dir="ltr">${p.total}</b></span>${mark}</div>`;
   }).join('');
   const why = lr.reason === 'lucky7' ? tr(`🎉 ${esc(by(lr.lucky).name)} حقق 7 بطاقات (+15)!`, `🎉 ${esc(by(lr.lucky).name)} got 7 cards (+15)!`) : lr.reason === 'nodeck' ? tr('نفدت البطاقات', 'The deck ran out') : tr('انتهت الجولة', 'Round over');
   const head = S.phase === 'gameEnd' ? `<h2>${tr('🏆 الفائز', '🏆 Winner')}: ${esc(by(S.winner).name)}</h2>` : `<h2>${tr('نهاية الجولة', 'End of round')} ${S.round}</h2>`;

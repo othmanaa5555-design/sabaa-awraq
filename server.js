@@ -52,11 +52,11 @@ const sessions = new Map(); // token -> { room, pid }
 /* ---------- أدوات ---------- */
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const uid = () => crypto.randomBytes(6).toString('hex');
-const ACTION_AR = { freeze: 'تجميد', triple: 'اسحب ثلاثاً', sc: 'فرصة ثانية', joker: 'جوكر', rev: 'عكس', skip: 'تأجيل', peek: 'كشف', swap: 'تبديل' };
-const ACTION_EN = { freeze: 'Ice', triple: 'Triple Draw', sc: 'Shield', joker: 'Joker', rev: 'Reflect', skip: 'Skip', peek: 'Peek', swap: 'Swap' };
+const ACTION_AR = { freeze: 'تجميد', triple: 'اسحب ثلاثاً', sc: 'فرصة ثانية', joker: 'جوكر', rev: 'عكس', skip: 'تأجيل', peek: 'كشف', swap: 'تبديل', force: 'إجبار', cut: 'قصّ', steal: 'سرقة', ins: 'تأمين', wheel: 'عجلة الحظ' };
+const ACTION_EN = { freeze: 'Ice', triple: 'Triple Draw', sc: 'Shield', joker: 'Joker', rev: 'Reflect', skip: 'Skip', peek: 'Peek', swap: 'Swap', force: 'Force', cut: 'Cut', steal: 'Steal', ins: 'Insure', wheel: 'Lucky Wheel' };
 
-const EXTRA_KEYS = ['joker', 'rev', 'skip', 'peek', 'swap'], EXTRA_COPIES = 3;   // بطاقات إضافية يختارها المضيف
-const noExtras = () => ({ joker: false, rev: false, skip: false, peek: false, swap: false });
+const EXTRA_KEYS = ['joker', 'rev', 'skip', 'peek', 'swap', 'force', 'cut', 'steal', 'ins', 'wheel'], EXTRA_COPIES = 3;   // بطاقات إضافية يختارها المضيف
+const noExtras = () => Object.fromEntries(EXTRA_KEYS.map(k => [k, false]));
 const deckSize = room => 94 + EXTRA_COPIES * EXTRA_KEYS.filter(k => room.extras[k]).length;
 const qCard = q => ({ k: q.kind || 'a', v: q.card });   // بطاقة معلّقة في الطابور → كائن للرمي
 function buildDeck(extras = {}) {
@@ -76,12 +76,13 @@ function genCode() {
 }
 
 function roundScore(p) {
-  if (p.status === 'busted') return 0;
+  if (p.status === 'busted') return p.insScore || 0;   // «تأمين»: نصف النقاط يبقى عند الخسارة
   let s = p.nums.reduce((a, b) => a + b, 0);
   if (p.mods.includes('x2')) s *= 2;
   for (const m of p.mods) if (typeof m === 'number') s += m;
   if (p.nums.length >= 7) s += 15;
-  return s;
+  s = Math.max(0, s + (p.bonus || 0));   // «عجلة الحظ»: +10 / −5
+  return p.cut ? Math.floor(s / 2) : s;   // «قصّ»: نصف نقاط الجولة
 }
 
 /* ---------- الغرف ---------- */
@@ -129,7 +130,7 @@ function publicState(room, me) {
   const actor = room.phase === 'playing' ? (room.pending ? byId(room, room.pending.actor) : room.players[room.turn]) : null;
   return {
     code: room.code, phase: room.phase, round: room.round, target: room.target, turnMs: room.turnMs, nextMs: room.nextMs, nextIn: room.nextAt ? Math.max(0, room.nextAt - Date.now()) : null,
-    cardTotal: FAST ? room.deck.length + room.discard.length + room.queue.length + room.players.reduce((n, p) => n + p.nums.length + p.mods.length + (p.sc ? 1 : 0) + (p.rev ? 1 : 0), 0) : undefined,
+    cardTotal: FAST ? room.deck.length + room.discard.length + room.queue.length + room.players.reduce((n, p) => n + p.nums.length + p.mods.length + (p.sc ? 1 : 0) + (p.rev ? 1 : 0) + (p.ins ? 1 : 0), 0) : undefined,
     deckSize: FAST ? deckSize(room) : undefined, chatOn: room.chatOn,
     you: me.id, spectator: !!me.spec, locked: room.locked, hostId: hostOf(room)?.id,
     specAllow: room.specAllow,
@@ -139,7 +140,7 @@ function publicState(room, me) {
     pending: room.pending, deadline: room.deadline, winner: room.winner,
     players: room.players.map(p => ({
       id: p.id, name: p.name, bot: p.bot, connected: p.connected, total: p.total, wins: p.wins || 0,
-      nums: p.nums, mods: p.mods, sc: p.sc, status: p.status, score: roundScore(p), voice: p.voice, muted: p.muted, forced: p.forced, removed: !!p.removed, away: !!p.away, ready: room.ready.includes(p.id), jk: p.jk, rev: p.rev, skip: p.skip, st: room.phase === 'gameEnd' ? p.st : undefined,
+      nums: p.nums, mods: p.mods, sc: p.sc, status: p.status, score: roundScore(p), voice: p.voice, muted: p.muted, forced: p.forced, removed: !!p.removed, away: !!p.away, ready: room.ready.includes(p.id), jk: p.jk, rev: p.rev, ins: !!p.ins, cut: !!p.cut, bonus: p.bonus || 0, skip: p.skip, st: room.phase === 'gameEnd' ? p.st : undefined,
     })),
     log: room.log.slice(-30).map(l => l[isEn(me) ? 1 : 0]), events: room.events.slice(-8), lastRound: room.lastRound,
   };
@@ -161,7 +162,8 @@ function discardHand(room, p) {
   for (const v of p.mods) room.discard.push({ k: 'm', v });
   if (p.sc) room.discard.push({ k: 'a', v: 'sc' });
   if (p.rev) room.discard.push({ k: 'x', v: 'rev' });
-  p.nums = []; p.mods = []; p.sc = false; p.rev = false; p.jk = [];
+  if (p.ins) room.discard.push({ k: 'x', v: 'ins' });
+  p.nums = []; p.mods = []; p.sc = false; p.rev = false; p.ins = false; p.cut = false; p.bonus = 0; p.jk = [];
 }
 function giveNum(room, p, v) {
   p.nums.push(v);
@@ -175,10 +177,12 @@ function applyCard(room, p, c) {
         p.sc = false; room.discard.push({ k: 'a', v: 'sc' }, c);
         log(room, `🛡️ ${p.name} سحب ${c.v} مكرراً لكن «فرصة ثانية» أنقذته`, `🛡️ ${p.name} drew a duplicate ${c.v} but Shield saved them`); emit(room, { k: 'scsave', actor: p.id });
       } else {
-        log(room, `💥 ${p.name} سحب ${c.v} مكرراً وخسر الجولة`, `💥 ${p.name} drew a duplicate ${c.v} and busted`); emit(room, { k: 'bust', actor: p.id }); p.st.busts++;
+        const keep = p.ins ? Math.floor(roundScore(p) / 2) : 0;   // «تأمين»: يحتفظ بنصف نقاطه
+        if (p.ins) { p.ins = false; room.discard.push({ k: 'x', v: 'ins' }); }
+        log(room, `💥 ${p.name} سحب ${c.v} مكرراً وخسر الجولة${keep ? ` (🛟 احتفظ بـ ${keep})` : ''}`, `💥 ${p.name} drew a duplicate ${c.v} and busted${keep ? ` (🛟 kept ${keep})` : ''}`); emit(room, { k: 'bust', actor: p.id, ins: keep || undefined }); p.st.busts++;
         room.discard.push(c);
         discardHand(room, p);
-        p.status = 'busted';
+        p.status = 'busted'; p.insScore = keep;
       }
     } else {
       giveNum(room, p, c.v);
@@ -187,6 +191,7 @@ function applyCard(room, p, c) {
     p.mods.push(c.v);
   } else if (c.k === 'x') {
     if (c.v === 'rev') { if (!p.rev) p.rev = true; else room.discard.push(c); }   // «عكس» تبقى معك حتى تُستخدم
+    else if (c.v === 'ins') { if (!p.ins) p.ins = true; else room.discard.push(c); }   // «تأمين» تبقى معك حتى الخسارة
     else room.queue.push({ actor: p.id, card: c.v, kind: 'x' });                  // جوكر/تأجيل/كشف/تبديل تُحلّ بعد الحدث الحالي
   } else if (c.v === 'sc') {
     if (!p.sc) p.sc = true;
@@ -227,8 +232,25 @@ function resolveAction(room, card, target, actorId, kind) {
     } else log(room, `🔀 ${actor.name} بادل مع نفسه (لا تغيير)`, `🔀 ${actor.name} swapped with themselves (no change)`);
     return;
   }
+  if (card === 'cut' || card === 'steal') {
+    const actor = byId(room, actorId);
+    if (!actor || target.id === actor.id || target.status !== 'active') { log(room, `${ACTION_AR[card]}: لا هدف مناسب`, `${ACTION_EN[card]}: no valid target`); return; }
+    if (card === 'cut') {
+      const b0 = roundScore(target); target.cut = true;
+      log(room, `✂️ ${actor.name} قصّ نقاط ${target.name} إلى النصف (${b0}→${roundScore(target)})`, `✂️ ${actor.name} halved ${target.name}'s points (${b0}→${roundScore(target)})`);
+      emit(room, { k: 'cut', actor: actor.id, target: target.id, a: [b0, roundScore(target)] });
+    } else {
+      const cand = target.nums.filter(v => !actor.nums.includes(v) && !target.jk.includes(v));
+      if (!cand.length) { log(room, `🧲 ${actor.name} لم يجد ما يسرقه من ${target.name}`, `🧲 ${actor.name} found nothing to steal from ${target.name}`); emit(room, { k: 'steal', actor: actor.id, target: target.id, v: null }); return; }
+      const v = cand[crypto.randomInt(cand.length)];
+      target.nums.splice(target.nums.indexOf(v), 1); giveNum(room, actor, v);
+      log(room, `🧲 ${actor.name} سرق ${v} من ${target.name}`, `🧲 ${actor.name} stole ${v} from ${target.name}`);
+      emit(room, { k: 'steal', actor: actor.id, target: target.id, v });
+    }
+    return;
+  }
   emit(room, { k: card, actor: actorId, target: target.id });
-  if ((card === 'freeze' || card === 'triple') && target.rev && target.id !== actorId) {   // «عكس»: الأثر يرتد على صاحبه
+  if ((card === 'freeze' || card === 'triple' || card === 'force') && target.rev && target.id !== actorId) {   // «عكس»: الأثر يرتد على صاحبه
     const caster = byId(room, actorId);
     if (caster && caster.status === 'active') {
       target.rev = false; room.discard.push({ k: 'x', v: 'rev' });
@@ -240,6 +262,9 @@ function resolveAction(room, card, target, actorId, kind) {
   if (card === 'freeze') {
     target.status = 'frozen'; if (target.id !== actorId) { const a = byId(room, actorId); if (a) a.st.freezes++; }
     log(room, `🧊 ${target.name} تم تجميده وحفظ نقاطه`, `🧊 ${target.name} was frozen and banked their points`);
+  } else if (card === 'force') {
+    log(room, `🎯 ${target.name} أُجبر على سحب بطاقة`, `🎯 ${target.name} was forced to draw a card`);
+    if (target.status === 'active' && !room.over) drawFor(room, target);
   } else if (card === 'skip') {
     target.skip = true;
     log(room, `⏳ ${target.name} سيتخطى دوره القادم`, `⏳ ${target.name} will skip their next turn`);
@@ -250,6 +275,22 @@ function resolveAction(room, card, target, actorId, kind) {
       if (!drawFor(room, target, { i, n: 3 })) break;
     }
   }
+}
+function resolveWheel(room, p) {
+  room.discard.push({ k: 'x', v: 'wheel' });
+  let r = crypto.randomInt(4);   // 0: +10 · 1: −5 · 2: درع · 3: تجميد النفس
+  if (r === 2) {
+    let i = room.deck.findIndex(c => c.k === 'a' && c.v === 'sc'), src = room.deck;
+    if (i < 0) { i = room.discard.findIndex(c => c.k === 'a' && c.v === 'sc'); src = room.discard; }
+    if (i >= 0 && !p.sc) { src.splice(i, 1); p.sc = true; } else r = 0;   // لا درع متاح: يتحول إلى +10
+  }
+  const res = ['plus', 'minus', 'shield', 'freeze'][r];
+  if (r === 0) p.bonus = (p.bonus || 0) + 10;
+  else if (r === 1) p.bonus = (p.bonus || 0) - 5;
+  else if (r === 3) p.status = 'frozen';
+  const txt = [['+10 نقاط', '+10 points'], ['−5 نقاط', '−5 points'], ['«فرصة ثانية» 🛡️', 'a Shield 🛡️'], ['تجميد نفسه 🧊', 'freezing themselves 🧊']][r];
+  log(room, `🎡 ${p.name} دار العجلة فخرج: ${txt[0]}`, `🎡 ${p.name} spun the wheel: ${txt[1]}`);
+  emit(room, { k: 'wheel', actor: p.id, res });
 }
 const jokerOptions = p => { const o = []; for (let v = 1; v <= 12; v++) if (!p.nums.includes(v)) o.push(v); return o; };
 function applyJoker(room, p, v) {
@@ -292,7 +333,10 @@ function settle(room, moveTurn) {
       room.pending = { actor: q.actor, card: 'joker', kind: 'value', options: jokerOptions(byId(room, q.actor)), targets: [] };
       return schedule(room);
     }
-    const targets = room.players.filter(p => p.status === 'active');
+    if (q.card === 'wheel') { room.queue.shift(); resolveWheel(room, byId(room, q.actor)); continue; }
+    let targets = room.players.filter(p => p.status === 'active');
+    if (q.card === 'cut' || q.card === 'steal') targets = targets.filter(p => p.id !== q.actor);   // لا تُوجَّه إلى نفسك
+    if (!targets.length) { room.queue.shift(); room.discard.push(qCard(q)); log(room, `${ACTION_AR[q.card]}: لا هدف مناسب`, `${ACTION_EN[q.card]}: no valid target`); continue; }
     if (targets.length === 1) { room.queue.shift(); resolveAction(room, q.card, targets[0], q.actor, q.kind); continue; }
     room.pending = { actor: q.actor, card: q.card, kind: 'target', targets: targets.map(p => p.id) };
     return schedule(room);
@@ -321,7 +365,7 @@ function purgeRemoved(room) {
 function startGame(room) {
   room.deck = buildDeck(room.extras); room.discard = []; room.dealer = -1; room.round = 0;
   room.queue = []; room.pending = null; room.peeked = null; room.keepTurn = null;
-  room.players.forEach(p => { p.nums = []; p.mods = []; p.sc = false; p.rev = false; p.jk = []; p.skip = false; });   // أوراق اللعبة السابقة لا تُنقل إلى المكدس الجديد (كانت تُكرِّر البطاقات)
+  room.players.forEach(p => { p.nums = []; p.mods = []; p.sc = false; p.rev = false; p.ins = false; p.cut = false; p.bonus = 0; p.insScore = 0; p.jk = []; p.skip = false; });   // أوراق اللعبة السابقة لا تُنقل إلى المكدس الجديد (كانت تُكرِّر البطاقات)
   room.players.forEach(p => { p.total = 0; p.st = newSt(); }); room.winner = null;
   startRound(room);
 }
@@ -336,7 +380,7 @@ function toLobby(room) {
   clearTimeout(room.timer); clearTimeout(room.nextTimer); room.nextAt = null;
   room.peeked = null; room.keepTurn = null; room.ready = []; room.stage = null; room.over = null; room.lucky = null; room.deadline = null;
   room.phase = 'lobby'; room.winner = null; room.log = []; room.lastRound = null; room.pending = null; room.queue = [];
-  room.players.forEach(p => { p.total = 0; p.nums = []; p.mods = []; p.sc = false; p.rev = false; p.jk = []; p.skip = false; p.status = 'out'; });
+  room.players.forEach(p => { p.total = 0; p.nums = []; p.mods = []; p.sc = false; p.rev = false; p.ins = false; p.cut = false; p.bonus = 0; p.insScore = 0; p.jk = []; p.skip = false; p.status = 'out'; });
 }
 // موافقة الجميع على الجولة التالية: كل لاعب بشري متصل وغير غائب يجب أن يضغط «جاهز»؛ الآليون موافقون تلقائياً
 const needsReady = room => room.players.filter(p => !p.bot && !p.removed && p.connected && !p.away);
@@ -364,7 +408,7 @@ function startRound(room) {
   room.stage = 'deal'; room.phase = 'playing'; room.lastRound = null;
   if (room.deck.length < 20 && room.discard.length) { room.deck = shuffle(room.deck.concat(room.discard)); room.discard = []; }
   room.dealer = (room.dealer + 1) % room.players.length;
-  for (const p of room.players) p.status = 'active';
+  for (const p of room.players) { p.status = 'active'; p.insScore = 0; }
   log(room, `— الجولة ${room.round} —`, `— Round ${room.round} —`);
   const n = room.players.length;
   for (let i = 1; i <= n && !room.over; i++) {
@@ -375,7 +419,7 @@ function startRound(room) {
 }
 
 function checkDeck(room, where) {   // فحص سلامة المجموعة: يجب أن يبقى مجموع البطاقات ثابتاً (94 + الإضافية)
-  const n = room.deck.length + room.discard.length + room.queue.length + room.players.reduce((a, p) => a + p.nums.length + p.mods.length + (p.sc ? 1 : 0) + (p.rev ? 1 : 0), 0);
+  const n = room.deck.length + room.discard.length + room.queue.length + room.players.reduce((a, p) => a + p.nums.length + p.mods.length + (p.sc ? 1 : 0) + (p.rev ? 1 : 0) + (p.ins ? 1 : 0), 0);
   const want = deckSize(room);
   if (n !== want) console.warn(`[deck] room ${room.code} @${where}: ${n} بطاقة بدل ${want}`);
   return n === want;
@@ -435,6 +479,8 @@ function botTarget(room, actor, pend) {
     const sum = q => q.nums.reduce((a, b) => a + b, 0), best = opp.sort((a, b) => sum(b) - sum(a))[0];
     return best && sum(best) - sum(actor) >= 4 ? best.id : actor.id;
   }
+  if (pend.card === 'cut') return opp.length ? opp.sort((a, b) => roundScore(b) - roundScore(a))[0].id : actor.id;   // قصّ صاحب أعلى نقاط جولة
+  if (pend.card === 'steal') { const can = opp.filter(q => q.nums.some(v => !actor.nums.includes(v))); return (can.length ? can : opp).sort((a, b) => b.nums.length - a.nums.length)[0]?.id || actor.id; }
   if (pend.card === 'skip') return opp.length ? byTotal(opp).id : actor.id;
   if (pend.card === 'freeze') return roundScore(actor) >= 20 || !opp.length ? actor.id : byTotal(opp).id;   // جمّد المتصدر بالنقاط
   return opp.length ? byNums(opp).id : actor.id;                                                         // اسحب ثلاثاً: على صاحب أكثر الأرقام (الأقرب للخسارة)
