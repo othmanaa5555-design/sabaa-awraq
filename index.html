@@ -465,7 +465,8 @@ const actName = k => ACT[k][lang === 'en' ? 1 : 0];
 const STAT = { busted: ['💥 خسر', '💥 Bust'], stayed: ['✋ توقف', '✋ Stayed'], frozen: ['🧊 مجمّد', '🧊 Frozen'] };
 const stName = k => STAT[k] ? STAT[k][lang === 'en' ? 1 : 0] : '';
 function applyLang() { const h = document.documentElement; h.lang = lang; h.dir = lang === 'en' ? 'ltr' : 'rtl'; document.title = tr('سبع ورقات', 'Seven Cards'); }
-function setLang(l) { lang = l; localStorage.svlang = l; applyLang(); if (ws && ws.readyState === 1) send({ t: 'lang' }); render(); }
+let forceHome = false;
+function setLang(l) { lang = l; localStorage.svlang = l; applyLang(); forceHome = true; if (ws && ws.readyState === 1) send({ t: 'lang' }); render(); }
 /* حركة البطاقات واليد الواحدة */
 let animOn = localStorage.svanim ? localStorage.svanim === '1' : !matchMedia('(prefers-reduced-motion: reduce)').matches;
 function setAnim(v) { animOn = v; localStorage.svanim = v ? '1' : '0'; render(); }
@@ -897,8 +898,8 @@ function render() {
   if (renaming && S && S.phase === 'lobby' && document.getElementById('rn')) return;   // لا نمسح ما يكتبه اللاعب
   if (!S) {
     if (!offer && token && Date.now() < skelUntil) { skel(); return; }
-    if (!offer && document.getElementById('name')) { const e = document.querySelector('.err'); if (e) e.textContent = errMsg; return; }   // لا نمسح ما يكتبه اللاعب
-    home();
+    if (!offer && document.getElementById('name') && !forceHome) { const e = document.querySelector('.err'); if (e) e.textContent = errMsg; return; }   // لا نمسح ما يكتبه اللاعب
+    forceHome = false; home();
   } else if (S.phase === 'lobby') lobby(); else game();
   bindVoice(); bindExtra(); applyFx(); flyCards();
 }
@@ -1047,11 +1048,12 @@ const leadInfo = () => {
 const codeVal = () => [...document.querySelectorAll('.cb')].map(i => i.value).join('').toUpperCase();
 function home() {
   if (offer) return offerScreen();
-  const code = (new URLSearchParams(location.search).get('room') || '').toUpperCase().slice(0, 4);
+  const oldCb = [...document.querySelectorAll('.cb')].map(i => i.value).join(''), oldName = document.getElementById('name')?.value;
+  const code = (oldCb || new URLSearchParams(location.search).get('room') || '').toUpperCase().slice(0, 4);
   $app.innerHTML = `<div class="center"><div class="panel home2">
     <div class="logo">${FANI}</div>
     <h1>${lang === 'en' ? 'Seven <b>Cards</b>' : 'سبع <b>ورقات</b>'}</h1><div class="sub">${tr('لعبة ورق جماعية أونلاين مع محادثة صوتية', 'Online multiplayer card game with voice chat')}</div>
-    <input id="name" maxlength="14" placeholder="${tr('اسمك', 'Your name')}" value="${esc(localStorage.svname || '')}">
+    <input id="name" maxlength="14" placeholder="${tr('اسمك', 'Your name')}" value="${esc(oldName != null ? oldName : localStorage.svname || '')}">
     <div class="sub cl">${tr('لديك رمز غرفة؟', 'Have a room code?')}</div>
     <div class="cbs" dir="ltr">${[0, 1, 2, 3].map(i => `<input class="cb" maxlength="1" inputmode="text" autocapitalize="characters" autocomplete="off" value="${esc(code[i] || '')}" aria-label="${i + 1}">`).join('')}</div>
     <button class="btn pri" id="join">${tr('انضمام إلى الغرفة', 'Join the room')}</button>
