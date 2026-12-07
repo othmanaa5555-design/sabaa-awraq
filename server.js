@@ -91,7 +91,7 @@ function makeRoom() {
     code, players: [], phase: 'lobby', stage: 'deal', deck: [], discard: [],
     turn: 0, dealer: -1, round: 0, pending: null, queue: [], over: null, lucky: null,
     hostId: null, log: [], events: [], evId: 0, timer: null, deadline: null, lastRound: null, winner: null, cleanup: null,
-    specs: [], locked: false, specAllow: true, extras: noExtras(), peeked: null, keepTurn: null, target: TARGET, turnMs: HUMAN_TURN_MS, nextMs: NEXT_MS, nextAt: null, nextTimer: null, chatOn: true, chat: [],
+    specs: [], locked: false, specAllow: true, extras: noExtras(), peeked: null, keepTurn: null, target: TARGET, turnMs: HUMAN_TURN_MS, nextMs: NEXT_MS, nextAt: null, nextTimer: null, ready: [], chatOn: true, chat: [],
   };
   rooms.set(room.code, room);
   return room;
@@ -139,7 +139,7 @@ function publicState(room, me) {
     pending: room.pending, deadline: room.deadline, winner: room.winner,
     players: room.players.map(p => ({
       id: p.id, name: p.name, bot: p.bot, connected: p.connected, total: p.total, wins: p.wins || 0,
-      nums: p.nums, mods: p.mods, sc: p.sc, status: p.status, score: roundScore(p), voice: p.voice, muted: p.muted, forced: p.forced, removed: !!p.removed, away: !!p.away, jk: p.jk, rev: p.rev, skip: p.skip, st: room.phase === 'gameEnd' ? p.st : undefined,
+      nums: p.nums, mods: p.mods, sc: p.sc, status: p.status, score: roundScore(p), voice: p.voice, muted: p.muted, forced: p.forced, removed: !!p.removed, away: !!p.away, ready: room.ready.includes(p.id), jk: p.jk, rev: p.rev, skip: p.skip, st: room.phase === 'gameEnd' ? p.st : undefined,
     })),
     log: room.log.slice(-30).map(l => l[isEn(me) ? 1 : 0]), events: room.events.slice(-8), lastRound: room.lastRound,
   };
@@ -331,8 +331,15 @@ function toLobby(room) {
   room.phase = 'lobby'; room.winner = null; room.log = []; room.lastRound = null; room.pending = null; room.queue = [];
   room.players.forEach(p => { p.total = 0; p.nums = []; p.mods = []; p.sc = false; p.rev = false; p.jk = []; p.skip = false; p.status = 'out'; });
 }
+// موافقة الجميع على الجولة التالية: كل لاعب بشري متصل وغير غائب يجب أن يضغط «جاهز»؛ الآليون موافقون تلقائياً
+const needsReady = room => room.players.filter(p => !p.bot && !p.removed && p.connected && !p.away);
+function checkReady(room) {
+  if (room.phase !== 'roundEnd') return;
+  const need = needsReady(room);
+  if (need.length && need.every(p => room.ready.includes(p.id))) { if (!purgeRemoved(room)) startRound(room); broadcast(room); }
+}
 function armNext(room) {   // بدء الجولة التالية تلقائياً بعد المهلة (الخادم صاحب الوقت)
-  clearTimeout(room.nextTimer); room.nextAt = null;
+  clearTimeout(room.nextTimer); room.nextAt = null; room.ready = [];
   if (!room.nextMs) return;
   const wait = (FAST ? 0 : 2400) + room.nextMs, r = room.round;   // 2.4ث = انتظار العميل قبل ظهور النتائج
   room.nextAt = Date.now() + wait;
@@ -342,7 +349,7 @@ function armNext(room) {   // بدء الجولة التالية تلقائيا�
   }, wait);
 }
 function startRound(room) {
-  clearTimeout(room.nextTimer); room.nextAt = null;
+  clearTimeout(room.nextTimer); room.nextAt = null; room.ready = [];
   for (const p of room.players) discardHand(room, p);
   for (const q of room.queue) room.discard.push(qCard(q));
   room.peeked = null; room.keepTurn = null; room.players.forEach(p => { p.skip = false; });   // بطاقات أكشن معلّقة عند انتهاء الجولة لا تضيع
@@ -599,7 +606,7 @@ function onMessage(ws, raw) {
         t.removed = true; t.voice = false;
         if (!t.bot) { if (t.ws) { send(t.ws, { t: 'kicked' }); t.ws.ctx = null; t.ws = null; } sessions.delete(t.token); t.wasHuman = true; t.bot = true; t.connected = false; t.name += isEn(me) ? ' (bot)' : ' (آلي)'; }
         if (room.phase === 'playing') schedule(room);
-        broadcast(room);
+        broadcast(room); checkReady(room);
       }
       break;
     }
@@ -615,8 +622,14 @@ function onMessage(ws, raw) {
         startGame(room); broadcast(room);
       }
       break;
-    case 'next':
-      if (room.phase === 'roundEnd') { if (!purgeRemoved(room)) startRound(room); broadcast(room); }
+    case 'next':   // «جاهز»؛ يبدأ الجولة عند موافقة الجميع، أو فوراً إذا ضغط المضيف «ابدأ الآن»
+      if (room.phase !== 'roundEnd') break;
+      if (me.away) { me.away = false; }   // الضغط على «جاهز» يعني أنه حاضر
+      me.idle = 0;
+      if (m.force === true && isHost) { if (!purgeRemoved(room)) startRound(room); broadcast(room); break; }
+      if (m.on === false) room.ready = room.ready.filter(id => id !== me.id);
+      else if (!room.ready.includes(me.id)) room.ready.push(me.id);
+      broadcast(room); checkReady(room);
       break;
     case 'again':
       if (room.phase === 'gameEnd' && isHost) {   // لعبة جديدة بنفس اللاعبين مباشرةً
@@ -723,7 +736,7 @@ function leave(ws, room, me, quiet = false) {
   else { me.wasHuman = true; me.bot = true; me.connected = false; me.name += isEn(me) ? ' (bot)' : ' (آلي)'; }
   if (!quiet) send(ws, { t: 'gone' });
   if (!humans(room).length) return destroy(room);
-  checkEmpty(room);
+  checkEmpty(room); checkReady(room);
   if (room.phase === 'playing') schedule(room);   // يتولى اللاعب الآلي دوره إن كان دوره
   broadcast(room);                                // وينتقل المضيف تلقائياً إن كان هو الخارج
 }
@@ -784,7 +797,7 @@ wss.on('connection', (ws, req) => {
     p.connected = false; p.voice = false; p.discAt = Date.now();
     setTimeout(() => { if (rooms.has(c.room.code)) broadcast(c.room); }, HOST_GRACE_MS + 500);
     checkEmpty(c.room, false);
-    if (rooms.has(c.room.code)) { broadcast(c.room); if (c.room.phase === 'playing') schedule(c.room); }
+    if (rooms.has(c.room.code)) { checkReady(c.room); broadcast(c.room); if (c.room.phase === 'playing') schedule(c.room); }
   });
 });
 setInterval(() => wss.clients.forEach(ws => { if (!ws.isAlive) return ws.terminate(); ws.isAlive = false; ws.ping(); }), 25000);

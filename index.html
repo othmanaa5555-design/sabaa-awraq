@@ -320,6 +320,60 @@ html[dir=ltr] .pt .hd .nm{text-align:left}
 .delta{position:absolute;top:6px;inset-inline-start:46%;font-weight:900;font-size:1.2rem;pointer-events:none}
 .delta.up{color:#4ade80}.delta.dn{color:#f87171}.delta.show{animation:dlt 1.8s ease-out forwards}
 @keyframes dlt{0%{opacity:0;transform:translateY(14px) scale(.7)}20%{opacity:1;transform:none;scale:1.25}100%{opacity:0;transform:translateY(-26px)}}
+
+/* ثيم الطاولة: اللاعبون حول طاولة بساط أخضر */
+html[data-theme=table]{--bgimg:radial-gradient(800px 520px at 50% 0,#3a2614 0,#24160b 60%,#150d06 100%);--bar:#2a1a0d;--bar2:#1f1409;--card:#2e1d10;--me:#3a2615;--pill:#44301c;--sheet:#2e1d10;--bd:#5a3a1c;--panel:#2a1a0dcc;--acc:#ffd166;--accg:#ffd16655;--btn:#2f8a57;--btn2:#1f6a40;--txt:#f7efe3}
+.tbl .table{position:relative;display:block;padding:0;overflow:hidden;--rx:31%;--ry:37%}
+.tbl .felt{position:absolute;inset:8px 10px 6px;border-radius:100px;background:radial-gradient(ellipse at 50% 42%,#2f8a57,#17603a 70%,#0f4a2c);border:9px solid #5a3a1c;box-shadow:inset 0 0 40px #0008,0 6px 20px #0008}
+.tbl .tdeck{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;font-size:.75rem;color:#d9f5e3;z-index:1;pointer-events:none}
+.tbl .tdeck b{display:block;width:38px;height:54px;margin:0 auto 3px;border-radius:6px;background:repeating-linear-gradient(45deg,#6d3bd6,#6d3bd6 5px,#4f27a8 5px,#4f27a8 10px);border:2px solid #fff8;box-shadow:2px 2px 0 #0006,4px 4px 0 #0004}
+.tbl .table .pt{position:absolute;left:calc(50% + var(--rx)*var(--cx));top:calc(50% + var(--ry)*var(--sy));transform:translate(-50%,-50%);width:max-content;max-width:36%;z-index:2;padding:3px 6px;border-radius:12px;background:#000a;border:2px solid transparent;box-shadow:none}
+.tbl .table .pt.turn{border-color:var(--acc);box-shadow:0 0 14px var(--accg);background:#000c}
+.tbl .table .pt.hot{border-color:#ff9f43}
+.tbl .table .pt .hd{font-size:.72rem;gap:4px;margin-bottom:2px;flex-wrap:wrap;justify-content:center}
+.tbl .table .pt .hd .nm{flex:none;max-width:100%}
+.tbl .table .pt .tot,.tbl .table .pt .crown,.tbl .table .pt .prog,.tbl .table .pt .sevrow{display:none}
+.tbl .table .pt .tag{font-size:.62rem;padding:0 5px}
+.tbl .table .pt .hand{gap:2px;min-height:24px;justify-content:center;flex-wrap:wrap}
+.tbl .table .pt .card{width:19px;height:27px;font-size:.66rem;border-radius:4px;border-width:1px}
+.tbl .table .pt .card.a{font-size:.58rem}
+.tbl .table .pt .hand .empty{font-size:.66rem}
+.tbl .bar{background:linear-gradient(#0000,#000b 25%);border-top:0}
+@media (min-width:900px){
+  .tbl .table{--rx:36%;--ry:36%}
+  .tbl .felt{inset:10px 20px 10px;border-radius:50%}
+  .tbl .table .pt{padding:5px 9px;max-width:28%}
+  .tbl .table .pt .hd{font-size:.85rem}
+  .tbl .table .pt .tot{display:inline-block}
+  .tbl .table .pt .card{width:28px;height:38px;font-size:.95rem;border-radius:5px;border-width:2px}
+  .tbl .table .pt .card.a{font-size:.8rem}
+}
+/* جوال بالعرض: الطاولة يساراً وأوراقك وأزرارك في عمود جانبي */
+@media (orientation:landscape) and (max-height:520px){
+  html[data-theme=table] .side{display:none}
+  html[data-theme=table] .game{padding:0;gap:0}
+  .tbl.main{display:grid;grid-template-columns:1fr 190px;grid-template-rows:auto 1fr auto;border-radius:0;border:0}
+  .tbl .top{grid-column:1/3;padding:4px 10px;font-size:.78rem}
+  .tbl .table{grid-column:1;grid-row:2;--rx:34%;--ry:34%}
+  .tbl .ticker{grid-column:1;grid-row:3;min-height:0;padding:2px 12px;font-size:.72rem}
+  .tbl .ticker div:not(:last-of-type){display:none}
+  .tbl .bar{grid-column:2;grid-row:2/4;overflow-y:auto;background:var(--bar2);border-left:1px solid var(--bd);padding:6px 8px;display:flex;flex-direction:column;justify-content:center;gap:6px}
+  .tbl .bar .info{font-size:.72rem;flex-wrap:wrap;gap:2px 10px;justify-content:space-between}
+  .tbl .bar .pt{padding:4px 6px}.tbl .bar .pt .prog{display:none}.tbl .bar .pt .hd{margin-bottom:0}
+  .tbl .bar .me .card{width:26px;height:36px;font-size:.95rem;border-radius:5px}
+  .tbl .bar .row{flex-direction:column;gap:6px}
+  .tbl .bar .row button{padding:14px 8px;font-size:1.05rem}
+  .tbl .table .pt .card{width:19px;height:26px}
+  .tbl .table .pt{max-width:30%}
+}
+.rdy{background:#0003;border-radius:14px;padding:9px 10px}
+.rdy h4{font-size:.8rem;opacity:.8;margin:0 0 7px;display:flex;justify-content:space-between;font-weight:600}
+.rc{display:flex;flex-wrap:wrap;gap:6px}
+.ch{display:flex;align-items:center;gap:5px;padding:4px 10px;border-radius:99px;font-size:.8rem;background:var(--pill)}
+.ch::before{content:'⏳';animation:rp 1.2s infinite}.ch.ok::before{content:'✅';animation:none}
+.ch.ok{background:#14532d;color:#bbf7d0}.ch.bot{opacity:.6}.ch.away{opacity:.55;text-decoration:line-through}.ch.me{outline:2px solid var(--acc)}
+@keyframes rp{50%{opacity:.3}}
+.rbar{height:5px;background:#0004;border-radius:5px;overflow:hidden;margin-top:8px}.rbar i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,var(--acc));transition:width .4s}
 </style>
 </head>
 <body>
@@ -371,7 +425,7 @@ function logModal() {
     el => { el.classList.add('logm'); el.querySelector('.sheet').classList.add('logsheet'); el.onclick = e => { if (e.target === el) { menuOpen = null; render(); } }; });
 }
 const THEMES = [['dark', 'البنفسجي الهادئ', '#2a2650', '#1a1830', 'Calm Violet'], ['green', 'الأخضر الهادئ', '#1f4636', '#173a2b', 'Calm Green'], ['night', 'الليل الهادئ', '#1a2f56', '#101c36', 'Calm Night'],
-  ['gold', 'الذهبي الدافئ', '#412a1f', '#2a1a12', 'Warm Gold'], ['ocean', 'المحيط الهادئ', '#10484f', '#0b3a40', 'Calm Ocean'], ['minimal', 'الفحمي البسيط', '#222733', '#0f1115', 'Minimal Charcoal']];
+  ['gold', 'الذهبي الدافئ', '#412a1f', '#2a1a12', 'Warm Gold'], ['ocean', 'المحيط الهادئ', '#10484f', '#0b3a40', 'Calm Ocean'], ['minimal', 'الفحمي البسيط', '#222733', '#0f1115', 'Minimal Charcoal'], ['table', 'طاولة الورق', '#2f8a57', '#24160b', 'Card Table']];
 let theme = THEMES.some(t => t[0] === localStorage.svtheme) ? localStorage.svtheme : 'dark';
 function applyTheme() { document.documentElement.dataset.theme = theme; document.querySelector('meta[name=theme-color]').content = THEMES.find(t => t[0] === theme)[3]; }
 const nextTheme = () => THEMES[(THEMES.findIndex(t => t[0] === theme) + 1) % THEMES.length][0];
@@ -972,10 +1026,21 @@ function playerHTML(p) {
   const sev = `<div class="sevrow"><div class="sevdots">${[0, 1, 2, 3, 4, 5, 6].map(i => `<i class="${i < p.nums.length ? 'on' : ''}"></i>`).join('')}</div><span>${left <= 0 ? '🎉 ' + tr('سبعة كاملة!', 'Lucky Seven!') : left === 1 && live ? tr('🔥 باقي 1', '🔥 1 left') : tr('باقي ', '') + left + tr('', ' left')}</span></div>`;
   return `<div class="pt ${p.id === S.you ? 'me' : ''} ${turn ? 'turn' : ''} ${live && left === 1 ? 'hot' : ''} ${live ? '' : 'off'}" data-pid="${p.id}">
     <div class="hd"><span class="nm">${turn ? '▶ ' : ''}${esc(p.name)}${p.id === S.you ? ' ' + tr('(أنت)', '(you)') : ''}${wb(p)}${p.bot ? ' 🤖' : !p.connected ? ' 📴' : ''}${vc}</span>
-    ${lmBtn(p)}${hostMuteBtn(p)}${lead && lead.ids.includes(p.id) ? `<span class="tag crown">${tr('👑 متصدر', '👑 Leader')}</span>` : ''}${tag}<span class="score" title="${tr('نقاط هذه الجولة', 'Round points')}">${p.score}</span><span class="tag" title="${tr('المجموع', 'Total')}">∑ ${p.total}</span></div>
+    ${lmBtn(p)}${hostMuteBtn(p)}${lead && lead.ids.includes(p.id) ? `<span class="tag crown">${tr('👑 متصدر', '👑 Leader')}</span>` : ''}${tag}<span class="score" title="${tr('نقاط هذه الجولة', 'Round points')}">${p.score}</span><span class="tag tot" title="${tr('المجموع', 'Total')}">∑ ${p.total}</span></div>
     ${sev}<div class="prog"><i style="width:${pct}%"></i></div>${cardsHTML(p)}</div>`;
 }
 
+// ثيم الطاولة: توزيع الخصوم حول البساط، وأنت في الأسفل خارجه
+function tableSeats(others) {
+  const mi = S.players.findIndex(p => p.id === S.you);
+  const ord = mi < 0 ? others : S.players.slice(mi + 1).concat(S.players.slice(0, mi));
+  const n = ord.length;
+  const seats = ord.map((p, i) => {
+    const a = (90 + (i + 1) * 360 / (n + 1)) * Math.PI / 180;
+    return playerHTML(p).replace('class="pt ', `style="--cx:${Math.cos(a).toFixed(3)};--sy:${Math.sin(a).toFixed(3)}" class="pt `);
+  }).join('');
+  return `<div class="felt"></div><div class="tdeck"><b></b>${S.deckCount}</div>${seats}`;
+}
 function game() {
   const me = S.spectator ? null : S.players.find(p => p.id === S.you);
   const others = S.players.filter(p => p.id !== S.you);
@@ -998,11 +1063,11 @@ function game() {
   const qa = `<span class="qa">${chatBtn()}<button class="vbtn ${reactOpen ? 'on' : ''}" data-react title="${tr('إيموجي', 'Emoji')} (${keyName(KB.react)})">😀</button></span>`;
   const rpanel = reactOpen ? `<div class="rpanel">${REACTS.map((e, i) => `<button data-re="${e}" title="${i + 1}">${e}</button>`).join('')}</div>` : '';
 
-  $app.innerHTML = `<div class="game"><div class="main ${others.length >= 4 ? 'crowd' : ''}">
+  $app.innerHTML = `<div class="game"><div class="main ${others.length >= 4 ? 'crowd' : ''} ${theme === 'table' ? 'tbl' : ''}">
     <div class="top"><span class="pill codep" data-share title="${tr('رمز الغرفة — اضغط للمشاركة', 'Room code — tap to share')}">${S.locked ? '🔒' : ''}${esc(S.code)}<span class="sh">📤</span></span><span class="pill">${tr('الجولة', 'Round')} ${S.round}</span><span class="pill" title="${tr('البطاقات المتبقية', 'Cards left')}">🂠 ${S.deckCount}</span>
       <span class="sp"></span>${lead ? `<span class="pill leadp" title="${tr('المتصدر', 'Leader')}">👑 ${esc(lead.names[0])}${lead.names.length > 1 ? ' +' + (lead.names.length - 1) : ''} · ${lead.top}</span>` : ''}${S.spectator ? `<span class="pill specp">${tr('👁 مشاهد', '👁 Spectator')}</span>` : ''}${voiceUI()}<span class="pill" id="cd"></span><span class="pill" title="${tr('الهدف', 'Goal')}">🎯 ${S.target}</span><button class="vbtn" data-menu title="${tr('القائمة', 'Menu')}">⚙️</button></div>
     <div class="ticker" data-log>${S.log.slice(-3).map(l => `<div>${esc(l)}</div>`).join('')}<span class="lg ${fresh ? 'new' : ''}">${tr('السجل ▲', 'Log ▲')}</span></div>
-    <div class="table ${others.length >= 4 ? 'compact' : ''}">${others.map(playerHTML).join('')}</div>
+    <div class="table ${others.length >= 4 && theme !== 'table' ? 'compact' : ''}">${theme === 'table' ? tableSeats(others) : others.map(playerHTML).join('')}</div>
     ${me ? `<div class="bar">${rpanel}<div class="info"><span>${tr('مجموعك', 'Your total')}: <b>${me.total}</b></span><span>${tr('هذه الجولة', 'This round')}: <b class="score">${me.score}</b></span>${qa}</div>
       ${playerHTML(me)}${bar}</div>` : `<div class="bar">${rpanel}<div class="info"><span></span><span></span>${qa}</div><div class="eye">${tr('👁 أنت تشاهد الآن — تنضم لاعباً عند بدء لعبة جديدة', '👁 You are spectating — you join as a player when a new game starts')}</div></div>`}</div>
     <aside class="side">
@@ -1109,6 +1174,7 @@ function winPage() {
 }
 function endModal() {
   const lr = S.lastRound; if (!lr) return;
+  const meP = S.players.find(p => p.id === S.you);
   const by = id => S.players.find(p => p.id === id);
   const rows = S.players.slice().sort((a, b) => b.total - a.total).map(p => {
     const s = lr.scores.find(x => x.id === p.id);
@@ -1119,10 +1185,18 @@ function endModal() {
   const head = S.phase === 'gameEnd' ? `<h2>${tr('🏆 الفائز', '🏆 Winner')}: ${esc(by(S.winner).name)}</h2>` : `<h2>${tr('نهاية الجولة', 'End of round')} ${S.round}</h2>`;
   const btn = S.phase === 'gameEnd'
     ? (S.you === S.hostId ? `<button class="btn go" id="again">${tr('لعبة جديدة', 'New game')}</button>` : `<div class="wait">${tr('بانتظار المضيف…', 'Waiting for the host…')}</div>`)
-    : S.spectator ? `<div class="wait">${tr('بانتظار اللاعبين…', 'Waiting for players…')}</div>` : `<button class="btn go" id="next">${tr('الجولة التالية', 'Next round')}</button>`;
+    : S.spectator ? `<div class="wait">${tr('بانتظار اللاعبين…', 'Waiting for players…')}</div>`
+    : meP && meP.ready ? `<button class="btn alt" id="unready">${tr('↩️ تراجع (بانتظار الباقين)', '↩️ Undo (waiting for others)')}</button>` : `<button class="btn go" id="next">${tr('✅ جاهز للجولة التالية', '✅ Ready for next round')}</button>`;
+  const needP = S.players.filter(p => !p.bot && !p.removed && p.connected && !p.away), gotN = needP.filter(p => p.ready).length;
+  const rdy = S.phase === 'gameEnd' ? '' : `<div class="rdy"><h4><span>${tr('الموافقة على الجولة التالية', 'Ready for the next round')}</span><b dir="ltr">${gotN} / ${needP.length}</b></h4>
+    <div class="chips rc">${S.players.filter(p => !p.removed).map(p => `<span class="ch ${p.ready || p.bot ? 'ok' : ''} ${p.bot ? 'bot' : ''} ${p.away || (!p.bot && !p.connected) ? 'away' : ''} ${p.id === S.you ? 'me' : ''}">${esc(p.name)}${p.bot ? ' 🤖' : p.away ? tr(' (بعيد)', ' (away)') : !p.connected ? ' 📴' : ''}</span>`).join('')}</div>
+    <div class="rbar"><i style="width:${needP.length ? Math.round(gotN / needP.length * 100) : 100}%"></i></div></div>`;
+  const force = S.phase === 'roundEnd' && S.you === S.hostId && gotN < needP.length ? `<button class="btn alt" id="force">${tr('▶️ ابدأ الآن (المضيف)', '▶️ Start now (host)')}</button>` : '';
   modal(`${head}<div class="sub" style="margin:0">${why}</div>
-    <table><tr><th>${tr('اللاعب', 'Player')}</th><th>${tr('الجولة', 'Round')}</th><th>${tr('المجموع', 'Total')}</th></tr>${rows}</table><div class="sub nextcd" id="nextcd" style="margin:0"></div>${btn}`,
+    <table><tr><th>${tr('اللاعب', 'Player')}</th><th>${tr('الجولة', 'Round')}</th><th>${tr('المجموع', 'Total')}</th></tr>${rows}</table>${rdy}<div class="sub nextcd" id="nextcd" style="margin:0"></div>${btn}${force}`,
     el => { el.querySelector('#next')?.addEventListener('click', () => send({ t: 'next' }));
+            el.querySelector('#unready')?.addEventListener('click', () => send({ t: 'next', on: false }));
+            el.querySelector('#force')?.addEventListener('click', () => send({ t: 'next', force: true }));
             el.querySelector('#again')?.addEventListener('click', () => send({ t: 'again' })); });
 }
 
