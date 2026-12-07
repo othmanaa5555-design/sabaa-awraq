@@ -423,6 +423,7 @@ html[dir=ltr] .pt .hd .nm{text-align:left}
 .rdl{display:flex;justify-content:space-between;font-size:.85rem;opacity:.85;margin-top:2px}
 .lnk{background:none;box-shadow:none;color:var(--acc);text-decoration:underline;padding:6px;font-size:.9rem}
 .sheet>*{flex-shrink:0}.sm2{display:flex;gap:8px;white-space:nowrap}.setd summary>span{white-space:nowrap}
+@media (min-width:900px){.table.compact{grid-template-columns:repeat(4,1fr);gap:8px;padding:10px;align-content:start}.table.compact .pt{padding:8px 9px;min-width:0}.table.compact .card{width:30px;height:42px;font-size:1rem}.table.compact .hand{flex-wrap:nowrap}.table.compact .pt .sc .score{font-size:1.4rem}.table.compact .av{width:32px;height:32px}.table.compact .pt .who .nm{font-size:.82rem}}
 </style>
 </head>
 <body>
@@ -551,7 +552,7 @@ const endWaiting = () => Date.now() < endAt || revealing;
 function onState(s) {
   sfxFromState(S, s);
   if (S && S.phase === 'playing' && (s.phase === 'roundEnd' || s.phase === 'gameEnd')) { endAt = Date.now() + (s.phase === 'gameEnd' ? 2600 : 2200); setTimeout(() => { if (S && S.phase !== 'playing' && S.phase !== 'lobby' && !menuOpen) render(); }, (s.phase === 'gameEnd' ? 2600 : 2200) + 50); }
-  if (S && S.phase !== 'lobby' && s.phase === 'lobby') { toast(tr('🏠 أُعيد الجميع إلى اللوبي', '🏠 Everyone is back in the lobby')); menuOpen = null; reactOpen = false; }
+  if (S && S.phase !== 'lobby' && s.phase === 'lobby') { toast(tr('🏠 أُعيد الجميع إلى غرفة الانتظار', '🏠 Everyone is back in the waiting room')); menuOpen = null; reactOpen = false; }
   S = s; errMsg = '';
   nextLocal = s.nextIn != null && s.phase === 'roundEnd' ? Date.now() + s.nextIn : 0;
   const mine = s.players.find(p => p.id === s.you); V.forced = !!(mine && mine.forced);
@@ -1071,7 +1072,7 @@ function offerScreen() {
     ${seats.length ? `<div class="note">${tr('يمكنك أخذ مقعد لاعب غادر وإكمال لعبه بنقاطه وبطاقاته', 'You can take a seat of a player who left and continue with their points and cards')}</div>
       ${seats.map(x => `<div class="seatrow"><b>${esc(x.name)}</b><span class="st"><bdi>∑ ${x.total}</bdi><br>${x.busted ? tr('خسر 💥', 'Bust 💥') : x.cards + ' ' + tr('بطاقات', 'cards')}</span><button class="btn" data-take="${x.id}">${tr('خذ المقعد', 'Take seat')}</button></div>`).join('')}`
       : `<div class="sub">${tr('لا توجد مقاعد فارغة الآن', 'No free seats right now')}</div>`}
-    <div class="eye">${tr('👁 المشاهدة: تتابع اللعبة، وتنضم لاعباً تلقائياً عند بدء لعبة جديدة أو عودة الغرفة إلى اللوبي', '👁 Spectate: watch the game, and join as a player automatically when a new game starts or the room returns to the lobby')}</div>
+    <div class="eye">${tr('👁 المشاهدة: تتابع اللعبة، وتنضم لاعباً تلقائياً عند بدء لعبة جديدة أو عودة الغرفة إلى غرفة الانتظار', '👁 Spectate: watch the game, and join as a player automatically when a new game starts or the room returns to the waiting room')}</div>
     <button class="btn ${seats.length ? 'alt' : ''}" id="spec">${tr('👁 ادخل كمشاهد', '👁 Join as spectator')}</button>
     <button class="btn alt" id="oback">${tr('رجوع', 'Back')}</button><div class="err">${esc(errMsg)}</div></div></div>`;
   $app.querySelectorAll('[data-take]').forEach(b => b.onclick = () => send({ t: 'take', code: o.code, seat: b.dataset.take, name: o.name }));
@@ -1104,7 +1105,7 @@ function lobby() {
   const summary = `<span>🎯 ${S.target}</span><span>⏱ ${S.turnMs / 1000}${tr('ث', 's')}</span>${S.nextMs ? `<span>⏭ ${S.nextMs / 1000}${tr('ث', 's')}</span>` : ''}`;
   const xs = extrasOn();
   $app.innerHTML = `<div class="center lob"><div class="panel">
-    <div class="lbh"><button class="vbtn" id="leave" title="${tr('خروج', 'Leave')}">${lang === 'en' ? '←' : '→'}</button><b>${tr('غرفتك', 'Your room')}</b><button class="vbtn" data-menu title="${tr('الإعدادات', 'Settings')}">⚙️</button></div>
+    <div class="lbh"><button class="vbtn" id="leave" title="${tr('خروج', 'Leave')}">${lang === 'en' ? '←' : '→'}</button><b>${tr('غرفة الانتظار', 'Waiting room')}</b><button class="vbtn" data-menu title="${tr('الإعدادات', 'Settings')}">⚙️</button></div>
     <div class="roombig"><div class="l">${tr('رمز الغرفة', 'Room code')}${S.locked ? tr(' · 🔒 مقفلة', ' · 🔒 locked') : ''}</div><div class="n">${esc(S.code)}</div>
       ${S.locked ? '' : `<div class="r2"><button class="btn alt" data-copy>📋 ${tr('نسخ', 'Copy')}</button><button class="btn alt" id="share">📤 ${tr('مشاركة', 'Share')}</button></div>`}</div>
     <div class="homebtns">${chatBtn()}${soundBtn()}${voiceUI()}</div>
@@ -1269,7 +1270,7 @@ function menuModal() {
     ${extrasOn().length ? `<div class="mgrp pad"><div class="sub" style="margin:0">${tr('🃏 شرح البطاقات الإضافية', '🃏 Extra cards')}</div>${extrasOn().map(e => exCard(e) + '</div>').join('')}</div>` : ''}
     ${host ? `<div class="msec">${tr('المضيف', 'Host')}</div>
     <div class="mgrp">${row('data-specvm', '🎧', tr('السماح للمشاهدين بسماع الصوت', 'Let spectators hear voice'), S.specAllow !== false)}${row('data-chatm', '💬', tr('تفعيل الدردشة النصية', 'Enable text chat'), S.chatOn !== false)}
-      ${anyVoice ? nav('data-hmall', '🔇', tr('كتم جميع اللاعبين', 'Mute all players')) : ''}${S.phase !== 'lobby' ? nav('data-tlopen', '🏠', tr('إعادة الجميع إلى اللوبي', 'Send everyone to the lobby')) : ''}</div>
+      ${anyVoice ? nav('data-hmall', '🔇', tr('كتم جميع اللاعبين', 'Mute all players')) : ''}${S.phase !== 'lobby' ? nav('data-tlopen', '🏠', tr('إعادة الجميع إلى غرفة الانتظار', 'Send everyone to the waiting room')) : ''}</div>
     ${S.specs.length ? `<div class="sub" style="margin:0">${tr('المشاهدون', 'Spectators')} (${S.specs.length})</div><div class="plist">${S.specs.map(x => `<div class="pl" data-specrow="${x.id}"><span class="nm">👁 ${esc(x.name)}${x.voice ? ' 🎧' : ''}</span><button class="x" data-specv="${x.id}" title="${tr('السماح/منع الاستماع', 'Allow/block listening')}">${x.allow === false ? tr('🔇 ممنوع', '🔇 Blocked') : tr('🎧 مسموح', '🎧 Allowed')}</button><button class="x" data-ksm="${x.id}">${tr('🚫 طرد', '🚫 Kick')}</button></div>`).join('')}</div>` : ''}
     <div class="sub" style="margin:0">${tr('إدارة اللاعبين', 'Manage players')}</div><div class="plist">${S.players.filter(p => p.id !== S.you && !p.removed).map(p => `<div class="pl">${av(p)}<span class="nm">${esc(p.name)}${p.bot ? ' 🤖' : !p.connected ? ' 📴' : ''}</span>
       ${!p.bot && p.connected ? `<button class="x give" data-give="${p.id}" title="${tr('نقل الإدارة إليه', 'Make host')}">${tr('👑 مضيف', '👑 Host')}</button>` : ''}<button class="x" data-kick="${p.id}" title="${tr('طرد', 'Kick')}">${tr('🚫 طرد', '🚫 Kick')}</button></div>`).join('')}</div>` : ''}
@@ -1284,9 +1285,9 @@ function actionConfirm(kind, id) {
     <button class="btn danger" data-do="${kind}:${id}">${give ? tr('نعم، انقل الإدارة', 'Yes, transfer') : tr('نعم، اطرده', 'Yes, kick')}</button><button class="btn alt" data-close>${tr('إلغاء', 'Cancel')}</button>`);
 }
 function toLobbyModal() {
-  modal(`<h2>${tr('🏠 العودة إلى اللوبي؟', '🏠 Back to the lobby?')}</h2>
-    <div class="sub" style="margin:0">${tr('سيُنهى اللعب الحالي لجميع اللاعبين، وتُصفَّر النقاط، ثم تعودون معاً إلى اللوبي. لا يمكن التراجع.', 'The current game ends for everyone, scores reset, and you all return to the lobby together. This cannot be undone.')}</div>
-    <button class="btn danger" data-tlyes>${tr('نعم، أعد الجميع إلى اللوبي', 'Yes, send everyone to the lobby')}</button><button class="btn alt" data-close>${tr('إلغاء', 'Cancel')}</button>`);
+  modal(`<h2>${tr('🏠 العودة إلى غرفة الانتظار؟', '🏠 Back to the waiting room?')}</h2>
+    <div class="sub" style="margin:0">${tr('سيُنهى اللعب الحالي لجميع اللاعبين، وتُصفَّر النقاط، ثم تعودون معاً إلى غرفة الانتظار. لا يمكن التراجع.', 'The current game ends for everyone, scores reset, and you all return to the waiting room together. This cannot be undone.')}</div>
+    <button class="btn danger" data-tlyes>${tr('نعم، أعد الجميع إلى غرفة الانتظار', 'Yes, send everyone to the waiting room')}</button><button class="btn alt" data-close>${tr('إلغاء', 'Cancel')}</button>`);
 }
 function confirmModal() {
   const others = S.players.some(p => p.id !== S.you && !p.bot && p.connected);
@@ -1320,7 +1321,7 @@ function winPage() {
   d.innerHTML = `<div class="conf">${conf}</div>
     <div class="hero"><div class="tr">🏆</div><div class="subw">${tr(`الفائز بعد ${S.round} ${S.round === 1 ? 'جولة' : 'جولات'}`, `Winner after ${S.round} round${S.round === 1 ? '' : 's'}`)}</div><div class="winn">${esc(w.name)}${wb(w)}</div><div class="pts"><b>${w.total}</b> ${tr('نقطة', 'points')}</div></div>
     <div class="lst">${rows}</div>${statsHTML()}
-    <div class="btns">${S.you === S.hostId ? `<div class="sub" style="margin:0">${tr('👑 أنت المضيف: اختر ما يحدث بعد ذلك', '👑 You are the host: choose what happens next')}</div><button class="btn go" id="again">${tr('🎴 لعبة جديدة · نفس اللاعبين', '🎴 New game · same players')}</button><button class="btn alt" id="tolobby">${tr('↩️ العودة إلى اللوبي', '↩️ Back to lobby')}</button>` : `<div class="wait">${tr('بانتظار قرار المضيف (لعبة جديدة أو اللوبي)…', 'Waiting for the host (new game or lobby)…')}</div>`}
+    <div class="btns">${S.you === S.hostId ? `<div class="sub" style="margin:0">${tr('👑 أنت المضيف: اختر ما يحدث بعد ذلك', '👑 You are the host: choose what happens next')}</div><button class="btn go" id="again">${tr('🎴 لعبة جديدة · نفس اللاعبين', '🎴 New game · same players')}</button><button class="btn alt" id="tolobby">${tr('↩️ العودة إلى غرفة الانتظار', '↩️ Back to the waiting room')}</button>` : `<div class="wait">${tr('بانتظار قرار المضيف (لعبة جديدة أو غرفة الانتظار)…', 'Waiting for the host (new game or lobby)…')}</div>`}
       <button class="btn danger" data-exit>${tr('🚪 خروج', '🚪 Leave')}</button></div>`;
   $app.appendChild(d);
   d.querySelector('#again')?.addEventListener('click', () => send({ t: 'again' }));
