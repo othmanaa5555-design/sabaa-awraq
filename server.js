@@ -91,7 +91,7 @@ function makeRoom() {
     code, players: [], phase: 'lobby', stage: 'deal', deck: [], discard: [],
     turn: 0, dealer: -1, round: 0, pending: null, queue: [], over: null, lucky: null,
     hostId: null, log: [], events: [], evId: 0, timer: null, deadline: null, lastRound: null, winner: null, cleanup: null,
-    specs: [], locked: false, specAllow: true, extras: noExtras(), peeked: null, keepTurn: null, target: TARGET, turnMs: HUMAN_TURN_MS, nextMs: NEXT_MS, nextAt: null, nextTimer: null, ready: [], chatOn: true, chat: [],
+    specs: [], locked: false, specAllow: true, extras: noExtras(), peeked: null, keepTurn: null, target: TARGET, turnMs: HUMAN_TURN_MS, nextMs: NEXT_MS, nextAt: null, nextTimer: null, hold: 0, ready: [], chatOn: true, chat: [],
   };
   rooms.set(room.code, room);
   return room;
@@ -200,11 +200,14 @@ function applyCard(room, p, c) {
   }
 }
 
+// مدة عرض البطاقة عند العملاء (تُمدَّد بها مهلة الدور التالي حتى ينتهي التحريك قبل أن يستكمل اللعب)
+const revealMs = (room, res) => FAST ? 0 : (room.hold ? 0 : 600) + (res === 'ok' ? 1130 : 2500);
 function drawFor(room, p, series) {   // series: {i, n} عند «اسحب ثلاثاً» لعرض البطاقات واحدة واحدة
   const c = draw(room);
   if (!c) { room.over = 'nodeck'; return false; }
   log(room, `${p.name} سحب ${cardName(c)}`, `${p.name} drew ${cardName(c, true)}`);
   const dup = c.k === 'n' && p.nums.includes(c.v), res = dup ? (p.sc ? 'save' : 'dup') : 'ok';
+  if (series || dup) room.hold += revealMs(room, res);
   if (series || dup)   // حدث عرض للعملاء: البطاقة وحالة اليد قبلها (للتكرار والسحب الثلاثي فقط)
     emit(room, { k: 'draw', actor: p.id, ck: c.k, v: c.v, res, i: series ? series.i : 0, n: series ? series.n : 1, hand: { nums: p.nums.slice(), mods: p.mods.slice(), sc: p.sc, rev: p.rev, jk: p.jk.slice() } });
   applyCard(room, p, c);
@@ -344,8 +347,8 @@ function checkReady(room) {
 }
 function armNext(room) {   // بدء الجولة التالية تلقائياً بعد المهلة (الخادم صاحب الوقت)
   clearTimeout(room.nextTimer); room.nextAt = null; room.ready = [];
-  if (!room.nextMs) return;
-  const wait = (FAST ? 0 : 2400) + room.nextMs, r = room.round;   // 2.4ث = انتظار العميل قبل ظهور النتائج
+  if (!room.nextMs) { room.hold = 0; return; }
+  const wait = (FAST ? 0 : 2400) + room.nextMs + room.hold, r = room.round; room.hold = 0;   // 2.4ث = انتظار العميل قبل ظهور النتائج
   room.nextAt = Date.now() + wait;
   room.nextTimer = setTimeout(() => {
     if (!rooms.has(room.code) || room.phase !== 'roundEnd' || room.round !== r) return;
@@ -353,7 +356,7 @@ function armNext(room) {   // بدء الجولة التالية تلقائيا�
   }, wait);
 }
 function startRound(room) {
-  clearTimeout(room.nextTimer); room.nextAt = null; room.ready = [];
+  clearTimeout(room.nextTimer); room.nextAt = null; room.ready = []; room.hold = 0;
   for (const p of room.players) discardHand(room, p);
   for (const q of room.queue) room.discard.push(qCard(q));
   room.peeked = null; room.keepTurn = null; room.players.forEach(p => { p.skip = false; });   // بطاقات أكشن معلّقة عند انتهاء الجولة لا تضيع
@@ -455,7 +458,8 @@ function schedule(room) {
   clearTimeout(room.timer);
   if (room.phase !== 'playing') return;
   const actor = room.pending ? byId(room, room.pending.actor) : room.players[room.turn];
-  const delay = isAuto(actor) ? BOT_DELAY_MS : room.turnMs;
+  const hold = room.hold; room.hold = 0;   // ينتظر اللعب حتى ينتهي عرض البطاقات عند اللاعبين
+  const delay = (isAuto(actor) ? BOT_DELAY_MS : room.turnMs) + hold;
   room.deadline = isAuto(actor) ? null : Date.now() + delay;
   room.timer = setTimeout(() => botMove(room), delay);
 }
