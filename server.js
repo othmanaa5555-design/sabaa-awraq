@@ -286,6 +286,7 @@ function resolveAction(room, card, target, actorId, kind) {
 }
 function resolveWheel(room, p) {
   room.discard.push({ k: 'x', v: 'wheel' });
+  const sc0 = p.sc, st0 = p.status;
   let r = crypto.randomInt(4);   // 0: +10 · 1: −5 · 2: درع · 3: تجميد النفس
   if (r === 2) {
     let i = room.deck.findIndex(c => c.k === 'a' && c.v === 'sc'), src = room.deck;
@@ -298,7 +299,8 @@ function resolveWheel(room, p) {
   else if (r === 3) p.status = 'frozen';
   const txt = [['+10 نقاط', '+10 points'], ['−5 نقاط', '−5 points'], ['«فرصة ثانية» 🛡️', 'a Shield 🛡️'], ['تجميد نفسه 🧊', 'freezing themselves 🧊']][r];
   log(room, `🎡 ${p.name} دار العجلة فخرج: ${txt[0]}`, `🎡 ${p.name} spun the wheel: ${txt[1]}`);
-  emit(room, { k: 'wheel', actor: p.id, res });
+  room.hold += FAST ? 0 : 4800;   // دوران العجلة عند العملاء
+  emit(room, { k: 'wheel', actor: p.id, res, d: r === 0 ? 10 : r === 1 ? -5 : 0, sc0, st0 });
 }
 const jokerOptions = p => { const o = []; for (let v = 1; v <= 12; v++) if (!p.nums.includes(v)) o.push(v); return o; };
 function applyJoker(room, p, v) {

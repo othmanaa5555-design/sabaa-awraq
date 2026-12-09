@@ -448,6 +448,11 @@ html[data-theme=olive]{--bgimg:radial-gradient(800px 520px at 50% -10%,#4a5326 0
 .te .ms{display:flex;flex-direction:column;gap:3px;margin-top:6px;font-size:.84rem}.te .ms>div{display:flex;justify-content:space-between}.te .ms i{font-style:normal}.te .dlt{font-weight:800;border-radius:99px;padding:1px 8px;background:#14532d;color:#86efac;font-size:.8rem}
 .te .pb{height:6px;border-radius:6px;background:#0004;margin-top:8px;overflow:hidden}.te .pb i{display:block;height:100%;background:var(--tc)}
 .autobar{margin:6px 0;padding:8px 12px;border-radius:12px;background:#166534;color:#fff;font-weight:700;text-align:center;font-size:.9rem;cursor:pointer}
+.rvbox.wheelbox{pointer-events:auto;cursor:pointer;top:16%}
+.wstage{position:relative;width:240px;height:240px}.wwheel{width:100%;height:100%;border-radius:50%;border:5px solid #fff;position:relative;overflow:hidden;background:conic-gradient(#22c55e 0 25%,#ef4444 0 50%,#f59e0b 0 75%,#06b6d4 0 100%);box-shadow:0 14px 40px #000a}
+.wlb{position:absolute;left:50%;top:50%;width:0;height:0;transform:rotate(var(--a))}.wlb span{position:absolute;left:-50px;top:-96px;width:100px;text-align:center;font-weight:900;font-size:1rem;color:#fff;text-shadow:0 2px 4px #0006}
+.whub{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px;border-radius:50%;background:#4c1d95;border:4px solid #fff;display:grid;place-items:center;font-size:1.3rem;z-index:2}
+.wptr{position:absolute;left:50%;top:-16px;margin-left:-12px;border:12px solid transparent;border-top:22px solid #fff;border-bottom:0;z-index:3;filter:drop-shadow(0 2px 3px #0008);transform-origin:50% 0}.wglow{position:absolute;inset:-12px;border-radius:50%;transition:box-shadow .3s}.wglow.win{box-shadow:0 0 40px 10px var(--c)}
 </style>
 </head>
 <body>
@@ -598,6 +603,7 @@ function onState(s) {
 /* ---------- إشعارات الأكشن ---------- */
 const bq = []; let bbusy = false;
 function queueBanner(ev) {
+  if (ev.k === 'wheel' && animOn && !document.hidden) { dq.push(ev); if (!revealing) runReveal(); return; }
   if (ev.k === 'draw') { if (!animOn || document.hidden) return; dq.push(ev); if (!revealing) runReveal(); return; }
   if (revealing) { held.push(ev); return; }
   bq.push(ev); if (!bbusy) nextBanner();
@@ -607,6 +613,7 @@ const dq = [], held = []; let revealing = false, rv = null;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function rvPlayer(p) {
   if (!rv || p.id !== rv.pid) return p;
+  if (rv.wheel) return { ...p, score: p.score - rv.wheel.d, sc: rv.wheel.sc0, status: rv.wheel.st0 };
   const h = rv.hand;
   return { ...p, nums: h.nums, mods: h.mods, sc: h.sc, rev: h.rev, jk: h.jk, status: 'active', score: scoreOf(h.nums, h.mods) };
 }
@@ -615,11 +622,34 @@ function bigCardHTML(ev) {
   if (ev.ck === 'm') return `<div class="rvc m">${ev.v === 'x2' ? '×2' : '+' + ev.v}</div>`;
   return `<div class="rvc a">${({ freeze: '🧊', triple: FANI, sc: '🛡️', joker: '🃏', rev: '↩️', skip: '⏳', peek: '🔍', swap: '🔀', force: '🎯', cut: '✂️', steal: '🧲', ins: '🛟', wheel: WHEELI })[ev.v] || '?'}</div>`;
 }
+const WRES = { plus: ['+10 نقاط 🎉', '+10 points 🎉', '#22c55e'], minus: ['−5 نقاط 😬', '−5 points 😬', '#ef4444'], shield: ['«فرصة ثانية» 🛡️', 'a Shield 🛡️', '#f59e0b'], freeze: ['تجميد نفسه 🧊', 'freezing themselves 🧊', '#06b6d4'] };
+async function wheelReveal(ev, box) {
+  const r = ['plus', 'minus', 'shield', 'freeze'].indexOf(ev.res), mine = ev.actor === S.you, W = WRES[ev.res];
+  rv = { pid: ev.actor, hand: null, flash: null, wheel: ev };
+  box.innerHTML = `<div class="rvwho">🎡 ${mine ? tr('أنت', 'You') : esc(pname(ev.actor))} · ${tr('عجلة الحظ', 'Lucky Wheel')}</div><div class="wstage"><div class="wptr"></div><div class="wglow"></div><div class="wwheel"><div class="wlb" style="--a:45deg"><span>+10 🎉</span></div><div class="wlb" style="--a:135deg"><span>−5 😬</span></div><div class="wlb" style="--a:225deg"><span>🛡️</span></div><div class="wlb" style="--a:315deg"><span>🧊</span></div></div><div class="whub">🎡</div></div><div class="rvmsg"></div>`;
+  box.className = 'rvbox show wheelbox'; render(); sfx('whoosh');
+  const wh = box.querySelector('.wwheel'), gl = box.querySelector('.wglow');
+  const target = 360 * 4 + (360 - (r * 90 + 45)) + (Math.random() * 50 - 25), dur = FASTW(), t0 = performance.now();
+  let skip = false; box.onclick = () => { skip = true; };
+  while (true) {
+    await new Promise(res => requestAnimationFrame(res));
+    const k = skip ? 1 : Math.min(1, (performance.now() - t0) / dur), rot = target * (1 - Math.pow(1 - k, 4));
+    wh.style.transform = `rotate(${rot}deg)`;
+    if (k >= 1 || !S) break;
+  }
+  box.onclick = null; rv = null;
+  gl.style.setProperty('--c', W[2]); gl.classList.add('win'); box.classList.add(ev.res === 'plus' || ev.res === 'shield' ? 'good' : 'bad');
+  box.querySelector('.rvmsg').textContent = tr('خرج: ', 'Result: ') + tr(W[0], W[1]); render(); sfx(ev.res === 'plus' || ev.res === 'shield' ? 'fanfare' : 'warn');
+  await sleep(1300); box.className = 'rvbox'; render(); await sleep(250);
+}
+const FASTW = () => 3000;
 async function runReveal() {
   revealing = true; document.body.classList.add('rving');
   const box = document.createElement('div'); box.className = 'rvbox'; document.body.appendChild(box);
   while (dq.length && S) {
-    const ev = dq.shift(), h = ev.hand, nm = pname(ev.actor), mine = ev.actor === S.you;
+    const ev = dq.shift();
+    if (ev.k === 'wheel') { await wheelReveal(ev, box); held.push(ev); continue; }
+    const h = ev.hand, nm = pname(ev.actor), mine = ev.actor === S.you;
     rv = { pid: ev.actor, hand: { nums: h.nums.slice(), mods: h.mods.slice(), sc: h.sc, rev: h.rev, jk: h.jk.slice() }, flash: null };
     const head = ev.n > 1 ? `<div class="rvdots">${Array.from({ length: ev.n }, (_, k) => `<i class="${k < ev.i ? 'on' : k === ev.i ? 'cur' : ''}"></i>`).join('')}</div>` : '';
     const who = `<div class="rvwho">${mine ? tr('أنت', 'You') : esc(nm)}${ev.n > 1 ? ' · ' + tr(`الورقة ${ev.i + 1} من ${ev.n}`, `Card ${ev.i + 1} of ${ev.n}`) : ''}</div>`;
