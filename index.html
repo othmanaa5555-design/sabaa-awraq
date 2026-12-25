@@ -453,6 +453,10 @@ html[data-theme=olive]{--bgimg:radial-gradient(800px 520px at 50% -10%,#4a5326 0
 .wlb{position:absolute;left:50%;top:50%;width:0;height:0;transform:rotate(var(--a))}.wlb span{position:absolute;left:-50px;top:-96px;width:100px;text-align:center;font-weight:900;font-size:1rem;color:#fff;text-shadow:0 2px 4px #0006}
 .whub{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px;border-radius:50%;background:#4c1d95;border:4px solid #fff;display:grid;place-items:center;font-size:1.3rem;z-index:2}
 .wptr{position:absolute;left:50%;top:-16px;margin-left:-12px;border:12px solid transparent;border-top:22px solid #fff;border-bottom:0;z-index:3;filter:drop-shadow(0 2px 3px #0008);transform-origin:50% 0}.wglow{position:absolute;inset:-12px;border-radius:50%;transition:box-shadow .3s}.wglow.win{box-shadow:0 0 40px 10px var(--c)}
+.dk{display:inline-block;width:.62em;height:.88em;border:.1em solid;border-radius:.16em;background:linear-gradient(currentColor,currentColor) center/50% 60% no-repeat;vertical-align:-.1em}
+.top .pill{white-space:nowrap}.dkl{display:none}
+@media (max-width:360px){.top{gap:3px}.top .pill{padding:3px 6px}}
+@media (hover:none) and (pointer:coarse){#hit .kb{display:none}#hit .dkl{display:inline}}
 </style>
 </head>
 <body>
@@ -1277,7 +1281,7 @@ function game() {
   let bar;
   const peekBox = S.peek && !S.spectator ? `<div class="peekbox">🔍 ${tr('القادمة (الأولى يميناً):', 'Next cards (first on the left):')} ${S.peek.map(miniCard).join('')}</div>` : '';
   const riskV = '';
-  if (myTurn) bar = `${peekBox}<div class="yt"><span>▶ ${tr('دورك — اسحب أو توقف', 'Your turn — draw or stay')}</span>${riskV}</div><div class="row"><button class="btn go" id="hit">${tr('سحب بطاقة', 'Draw a card')} <small>(${keyName(KB.hit)})</small></button><button class="btn stop" id="stay">${tr('توقف', 'Stay')} ${me.score} <small>(${keyName(KB.stay)})</small></button></div>`;
+  if (myTurn) bar = `${peekBox}<div class="yt"><span>▶ ${tr('دورك — اسحب أو توقف', 'Your turn — draw or stay')}</span>${riskV}</div><div class="row"><button class="btn go" id="hit">${tr('سحب بطاقة', 'Draw a card')} <small class="kb">(${keyName(KB.hit)})</small><small class="dkl"><i class="dk"></i> ${S.deckCount}</small></button><button class="btn stop" id="stay">${tr('توقف', 'Stay')} ${me.score} <small>(${keyName(KB.stay)})</small></button></div>`;
   else if (me && me.away && S.phase === 'playing') bar = `<button class="btn go" data-back>${tr('✅ أنا هنا — عودة للعب', '✅ I am here — resume')}</button>`;
   else if (S.phase === 'playing' && actor) bar = `<div class="wait">${S.pending ? tr(`${esc(actor.name)} يختار هدف «${actName(S.pending.card)}»…`, `${esc(actor.name)} is choosing a target for “${actName(S.pending.card)}”…`) : tr(`دور ${esc(actor.name)}…`, `${esc(actor.name)}'s turn…`)}</div>`;
   else bar = `<div class="wait">${S.phase === 'roundEnd' || S.phase === 'gameEnd' ? tr('🏁 انتهت الجولة…', '🏁 Round over…') : '—'}</div>`;
@@ -1291,7 +1295,7 @@ function game() {
   const rpanel = reactOpen ? `<div class="rpanel">${REACTS.map((e, i) => `<button data-re="${e}" title="${i + 1}">${e}</button>`).join('')}</div>` : '';
 
   $app.innerHTML = `<div class="game"><div class="main ${others.length >= 4 ? 'crowd' : ''}">
-    <div class="top"><span class="pill codep" data-share title="${tr('رمز الغرفة — اضغط للمشاركة', 'Room code — tap to share')}">${S.locked ? '🔒' : ''}${esc(S.code)}<span class="sh">📤</span></span><span class="pill">${tr('الجولة', 'Round')} ${S.round}</span><span class="pill" title="${tr('الهدف', 'Goal')}">🎯 ${S.target}</span>
+    <div class="top"><span class="pill codep" data-share title="${tr('رمز الغرفة — اضغط للمشاركة', 'Room code — tap to share')}">${S.locked ? '🔒' : ''}${esc(S.code)}<span class="sh">📤</span></span><span class="pill">${tr('الجولة', 'Round')} ${S.round}</span><span class="pill" title="${tr('الهدف', 'Goal')}">🎯 ${S.target}</span><span class="pill" title="${tr('البطاقات المتبقية', 'Cards left')}"><i class="dk"></i> ${S.deckCount}</span>
       <span class="sp"></span>${S.spectator ? `<span class="pill specp">${tr('👁 مشاهد', '👁 Spectator')}</span>` : ''}<button class="vbtn" data-menu title="${tr('القائمة', 'Menu')}">⚙️</button></div>
     <div class="tline"><i id="tl"></i></div>
     ${isTeam() ? `<div class="tbar">${[0, 1].map(t => `<div class="tbox ${TEAMS[t].c}"><b>${tName(t)}</b><div class="n">${tTotal(t)}<small dir="ltr"> +${tRound(t)}</small></div><div class="pb"><i style="width:${Math.min(100, Math.round(tTotal(t) / S.target * 100))}%"></i></div></div>`).join('')}</div>` : ''}
