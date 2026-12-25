@@ -234,6 +234,12 @@ await test('الملفات الثابتة بقائمة بيضاء ولا تسر�
   for (const p of ['/../server.js', '/%2e%2e/server.js', '/package.json', '/tests/run.mjs']) { const r = await get(p); ok(/<!DOCTYPE html>/.test(r[2]) && !/createServer/.test(r[2]), 'لا تسريب لـ ' + p); }
 });
 
+await test('ملفات الأشكال: كل ما تطلبه الواجهة من /assets موجود بنوعه الصحيح', async () => {
+  const get = u => fetch('http://localhost:' + PORT + u), html = await (await get('/')).text();
+  const files = [...new Set(html.match(/\/assets\/[\w-]+\.woff2/g)), ...['h', 'a', 'b', 'c'].map(k => `/assets/skin-${k}.jpg`)];
+  for (const f of files) ok(/^(font\/woff2|image\/jpeg)$/.test((await get(f)).headers.get('content-type')), f);
+});
+
 await test('رسائل بلا دخول تُتجاهل والخادم لا يتعطل', async () => {
   const C = await open();
   for (const m of [{ t: 'chat', text: 'x' }, { t: 'react', e: '🔥' }, { t: 'settings', target: 100 }, { t: 'again' }, { t: 'back' }, { t: 'lang', lang: 'en' }]) tx(C, m);

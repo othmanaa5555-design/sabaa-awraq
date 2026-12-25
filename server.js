@@ -865,6 +865,8 @@ const STATIC = {   // قائمة بيضاء ثابتة للملفات (PWA)
   '/icon-512.png': ['icon-512.png', 'image/png'],
   '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png'],
 };
+// خطوط الأشكال وصورها المصغّرة: تُقرأ أسماؤها مرة عند التشغيل، فلا يُفتح أي مسار يكتبه الزائر
+for (const f of fs.readdirSync(path.join(__dirname, 'assets'))) { const t = { '.woff2': 'font/woff2', '.jpg': 'image/jpeg' }[path.extname(f)]; if (t) STATIC['/assets/' + f] = ['assets/' + f, t, 'public, max-age=604800']; }
 // رقم الإصدار: من package.json + تاريخ آخر تعديل للملفات (تاريخ النشر على Render)
 const PKG_VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || '1.0.0'; } catch { return '1.0.0'; } })();
 const BUILD_DATE = (() => { try { return new Date(Math.max(...['server.js', 'index.html'].map(f => fs.statSync(path.join(__dirname, f)).mtimeMs))).toISOString().slice(0, 10); } catch { return ''; } })();
@@ -874,7 +876,7 @@ const server = http.createServer((req, res) => {
   if (u === '/healthz') { res.end('ok'); return; }
   const st = STATIC[u];
   if (st) {
-    res.writeHead(200, { 'content-type': st[1], 'cache-control': 'no-cache' });
+    res.writeHead(200, { 'content-type': st[1], 'cache-control': st[2] || 'no-cache' });
     fs.createReadStream(path.join(__dirname, st[0])).on('error', () => res.end()).pipe(res);
     return;
   }
