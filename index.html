@@ -748,19 +748,19 @@ function connBanner() {
 function connect() {
   if (ws && ws.readyState <= 1) return;
   const me = ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-  me.onopen = () => { if (ws !== me) return; retry = 0; offline = false; connBanner(); errMsg = ''; if (token) send({ t: 'rejoin', token }); else if (!S) render(); };
+  me.onopen = () => { if (ws !== me) return; retry = 0; offline = false; connBanner(); errMsg = ''; if (token) send({ t: 'rejoin', token }); else if (!S) { render(); enterNow(); } };
   me.onmessage = e => {
     if (ws !== me) return;
     lastSeen = Date.now();
     const m = JSON.parse(e.data);
     if (m.t === 'pong') { clearTimeout(pongT); pongT = null; }
     else if (m.t === 'joined') { offer = null; token = m.token; localStorage.svtoken = token; history.replaceState(null, '', '?room=' + m.code); chatLog = []; chatUnread = 0; }
-    else if (m.t === 'state') { onState(m.s); }
+    else if (m.t === 'state') { later = null; onState(m.s); }
     else if (m.t === 'rtc') { onRtc(m); }
     else if (m.t === 'react') { showReact(m); }
     else if (m.t === 'chat') { onChat(m.m); }
     else if (m.t === 'chathist') { chatLog = m.list || []; chatUnread = 0; }
-    else if (m.t === 'gone') { leaveLocal(); render(); }
+    else if (m.t === 'gone') { leaveLocal(); render(); enterNow(); }
     else if (m.t === 'kicked') { leaveLocal(); errMsg = tr('🚫 طردك المضيف من الغرفة', '🚫 The host kicked you from the room'); render(); }
     else if (m.t === 'err') { errMsg = m.m; render(); }
     else if (m.t === 'offer') { offer = m; errMsg = ''; render(); }
@@ -784,6 +784,10 @@ function probe() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { probe(); syncWake(); } });
 addEventListener('online', probe); addEventListener('pageshow', probe);
 const send = o => { if (ws && ws.readyState === 1) return ws.send(JSON.stringify({ ...o, lang })); errMsg = tr('جارٍ الاتصال بالخادم… انتظر قليلاً ثم أعد المحاولة', 'Connecting to the server… wait a moment and retry'); render(); };
+// «إنشاء» و«انضمام» قبل اكتمال الاتصال: نحفظ الزر ونضغطه عند الاتصال (أزرار اللعب لا تُحفظ عمداً)
+let later = null;
+const enter = o => { if (ws && ws.readyState === 1) { later = null; return send(o); } later = o.t; errMsg = tr('جارٍ الاتصال بالخادم… ستدخل تلقائياً', 'Connecting to the server… you will enter automatically'); render(); };
+const enterNow = () => { const k = later; later = null; if (k) document.getElementById(k)?.click(); };
 const myName = () => (document.getElementById('name')?.value || localStorage.svname || '').trim();
 /* منع إطفاء الشاشة أثناء الغرفة */
 let wake = null;
@@ -1338,8 +1342,8 @@ function home() {
     <div class="ver" dir="ltr">${verTag()}</div></div></div></div>`;
   const nm = () => { const n = myName(); localStorage.svname = n; return n; };
   const cbs = [...$app.querySelectorAll('.cb')];
-  const doJoin = () => send({ t: 'join', name: nm(), code: codeVal() });
-  document.getElementById('create').onclick = () => send({ t: 'create', name: nm() });
+  const doJoin = () => enter({ t: 'join', name: nm(), code: codeVal() });
+  document.getElementById('create').onclick = () => enter({ t: 'create', name: nm() });
   document.getElementById('join').onclick = doJoin;
   cbs.forEach((el, i) => {
     el.oninput = () => { el.value = el.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(-1); if (el.value && cbs[i + 1]) cbs[i + 1].focus(); };
