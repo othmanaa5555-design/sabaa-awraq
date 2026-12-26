@@ -13,7 +13,7 @@ button{background:#6c5ce0;border:0;font-weight:700;cursor:pointer}button.q{backg
 form{display:grid;gap:12px;max-width:360px;margin:16vh auto 0}label{color:#bdb6e6}
 #msg{color:#ffb4a8;min-height:1.5em}
 .k{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.k div{background:#221f3f;border-radius:14px;padding:12px 14px}.k b{display:block;font-size:2rem;line-height:1.2}.k span{color:#bdb6e6}
-ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}li{background:#221f3f;border-radius:14px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline}li b{margin-inline-end:auto}li span{color:#bdb6e6}li .on{color:#7ee2a8}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}li{background:#221f3f;border-radius:14px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline}li b{margin-inline-end:auto}li span{color:#bdb6e6}li .on{color:#7ee2a8}.code{font-size:1.25rem;letter-spacing:.12em;user-select:all;-webkit-user-select:all}.who{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.who span{background:#312c5a;color:#f0eefc;border-radius:10px;padding:5px 10px}.who small{color:#c9c3ee;margin-inline-start:6px}.who .off{background:none;outline:1px dashed #6a639c;color:#bdb6e6}
 footer{color:#bdb6e6;margin-top:20px;font-size:.9rem}
 </style>
 </head>
@@ -31,11 +31,14 @@ function out(m = '') { key = ''; sessionStorage.removeItem('svadmin'); clearTime
 function show(d) {
   $('f').hidden = true; $('s').hidden = false;
   $('k').replaceChildren(...[['غرف', d.rooms], ['لاعبون متصلون', d.players], ['مشاهدون', d.specs], ['لاعبون آليون', d.bots], ['متصلون بالموقع', d.visitors], ['أعلى عدد لاعبين', d.peak]].map(([n, v]) => { const b = el('div', ''); b.append(el('b', v), el('span', n)); return b; }));
-  $('l').replaceChildren(...(d.list.length ? d.list.map((r, i) => {
+  $('l').replaceChildren(...(d.list.length ? d.list.map(r => {
     const li = el('li', ''), P = { lobby: 'غرفة الانتظار', playing: 'لعب · الجولة ' + r.round, roundEnd: 'نهاية الجولة ' + r.round, gameEnd: 'انتهت اللعبة' };
-    li.append(el('b', 'غرفة ' + (i + 1)), el('span', P[r.phase] || r.phase, r.phase === 'playing' ? 'on' : ''), el('span', 'لاعبون ' + r.players));
+    li.append(el('b', r.code, 'code'), el('span', P[r.phase] || r.phase, r.phase === 'playing' ? 'on' : ''), el('span', 'لاعبون ' + r.players));
     if (r.off) li.append(el('span', 'منقطعون ' + r.off)); if (r.bots) li.append(el('span', 'آليون ' + r.bots)); if (r.specs) li.append(el('span', 'مشاهدون ' + r.specs)); if (r.team) li.append(el('span', 'فرق')); if (r.locked) li.append(el('span', 'مقفلة'));
-    li.append(el('span', 'منذ ' + ago(r.min))); return li;
+    li.append(el('span', 'منذ ' + ago(r.min)));
+    const w = el('div', '', 'who');
+    w.append(...r.who.map(p => { const c = el('span', '', p.on || p.bot ? '' : 'off'); c.append(el('bdi', p.name)); const t = [p.host && 'المضيف', p.bot && 'آلي', p.spec && 'مشاهد', !p.on && !p.bot && 'منقطع', !p.spec && r.phase !== 'lobby' && p.total + ' نقطة'].filter(Boolean); if (t.length) c.append(el('small', t.join(' · '))); return c; }));
+    li.append(w); return li;
   }) : [el('li', 'لا توجد غرف الآن')]));
   $('t').textContent = `الخادم يعمل منذ ${ago(d.up)} · ${d.version} · آخر تحديث ${new Date().toLocaleTimeString('ar', { numberingSystem: 'latn' })}`;
 }

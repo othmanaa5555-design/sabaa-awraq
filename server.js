@@ -858,13 +858,15 @@ function destroy(room) {
   rooms.delete(room.code);
 }
 
-/* ---------- شاشة المشرف: أرقام فقط، بلا أسماء ولا رموز غرف ولا دردشة ---------- */
+/* ---------- شاشة المشرف: الأعداد ورموز الغرف وأسماء من فيها، بلا دردشة ولا رموز دخول (token) ---------- */
 const ADMIN_KEY = process.env.ADMIN_KEY || '', ADMIN_ON = ADMIN_KEY.length >= 12;   // بلا كلمة سر (أو قصيرة) تبقى الصفحة غير موجودة
 const BOOT = Date.now(); let peak = 0;
 const sha = x => crypto.createHash('sha256').update(x).digest();
 const adminOk = k => crypto.timingSafeEqual(sha(k), sha(ADMIN_KEY));
 function adminStats() {
-  const list = [...rooms.values()].map(r => ({ phase: r.phase, round: r.round, team: r.mode === 'team', locked: r.locked, min: Math.floor((Date.now() - r.born) / 60000),
+  const list = [...rooms.values()].map(r => ({ code: r.code, phase: r.phase,
+    who: [...r.players.filter(p => !p.removed).map(p => ({ name: p.name, bot: p.bot, on: p.connected, host: p.id === r.hostId, total: p.total })), ...r.specs.filter(x => x.connected).map(x => ({ name: x.name, spec: true, on: true }))],
+    round: r.round, team: r.mode === 'team', locked: r.locked, min: Math.floor((Date.now() - r.born) / 60000),
     players: humans(r).filter(p => p.connected && !p.removed).length, off: humans(r).filter(p => !p.connected && !p.removed).length, bots: r.players.filter(p => p.bot).length, specs: r.specs.filter(x => x.connected).length }));
   const sum = k => list.reduce((n, r) => n + r[k], 0);
   return { rooms: list.length, players: sum('players'), specs: sum('specs'), bots: sum('bots'), visitors: wss.clients.size, peak, up: Math.floor((Date.now() - BOOT) / 60000), version: APP_VERSION, list };

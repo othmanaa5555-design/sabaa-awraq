@@ -240,12 +240,13 @@ await test('ملفات الأشكال: كل ما تطلبه الواجهة من 
   for (const f of files) ok(/^(font\/woff2|image\/jpeg)$/.test((await get(f)).headers.get('content-type')), f);
 });
 
-await test('شاشة المشرف: كلمة السر، والأرقام بلا أسماء، والمنع بعد تكرار الخطأ', async () => {
+await test('شاشة المشرف: كلمة السر، والأرقام والأعضاء بلا رموز دخول، والمنع بعد تكرار الخطأ', async () => {
   const get = (k, ip) => fetch(`http://localhost:${PORT}/admin/stats`, { headers: { 'x-forwarded-for': ip, ...(k ? { 'x-admin-key': encodeURIComponent(k) } : {}) } });
   const { A } = await room('اسم-سري', 2); const K = 'مفتاح-اختبار-123';
   const before = await (await get(K, '9.9.9.1')).text(), s = JSON.parse(before);
   ok(s.rooms >= 1 && s.players >= 1 && s.bots >= 2 && s.peak >= 1, 'الأرقام صحيحة');
-  ok(!before.includes('اسم-سري') && !before.includes(last(A, 'joined').code) && !before.includes(last(A, 'joined').token), 'لا أسماء ولا رموز');
+  const mine = s.list.find(r => r.code === last(A, 'joined').code);
+  ok(mine?.who.length === 3 && mine.who[0].name === 'اسم-سري' && mine.who[0].host && !before.includes(last(A, 'joined').token), 'رمز الغرفة وأعضاؤها بلا رموز دخول');
   ok((await get('', '9.9.9.2')).status === 401 && (await get('خطأ', '9.9.9.2')).status === 401, 'مرفوض بلا كلمة سر صحيحة');
   for (let i = 0; i < 8; i++) await get('خطأ', '9.9.9.3');
   ok((await get(K, '9.9.9.3')).status === 429, 'منع مؤقت بعد تكرار الخطأ');
