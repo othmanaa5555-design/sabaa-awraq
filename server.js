@@ -89,7 +89,7 @@ function roundScore(p) {
 function makeRoom() {
   const code = genCode(); if (!code) return null;
   const room = {
-    code, players: [], phase: 'lobby', stage: 'deal', deck: [], discard: [],
+    born: Date.now(), code, players: [], phase: 'lobby', stage: 'deal', deck: [], discard: [],
     turn: 0, dealer: -1, round: 0, pending: null, queue: [], over: null, lucky: null,
     hostId: null, log: [], events: [], evId: 0, timer: null, deadline: null, lastRound: null, winner: null, cleanup: null,
     specs: [], mode: 'solo', winnerTeam: null, locked: false, specAllow: true, extras: noExtras(), peeked: null, keepTurn: null, target: TARGET, turnMs: HUMAN_TURN_MS, nextMs: NEXT_MS, nextAt: null, nextTimer: null, hold: 0, ready: [], chatOn: true, chat: [],
@@ -595,6 +595,7 @@ function attach(ws, room, p) {
   detach(ws, room, p.id);
   if (p.ws && p.ws !== ws) { try { p.ws.close(); } catch {} }
   p.ws = ws; p.connected = true; p.discAt = 0; p.away = false; p.idle = 0; ws.ctx = { room, pid: p.id };
+  peak = Math.max(peak, adminStats().players);
   clearTimeout(room.cleanup);
   send(ws, { t: 'joined', token: p.token, code: room.code });
   send(ws, { t: 'chathist', list: room.chat.slice(-30) });
@@ -857,7 +858,29 @@ function destroy(room) {
   rooms.delete(room.code);
 }
 
+/* ---------- شاشة المشرف: أرقام فقط، بلا أسماء ولا رموز غرف ولا دردشة ---------- */
+const ADMIN_KEY = process.env.ADMIN_KEY || '', ADMIN_ON = ADMIN_KEY.length >= 12;   // بلا كلمة سر (أو قصيرة) تبقى الصفحة غير موجودة
+const BOOT = Date.now(); let peak = 0;
+const sha = x => crypto.createHash('sha256').update(x).digest();
+const adminOk = k => crypto.timingSafeEqual(sha(k), sha(ADMIN_KEY));
+function adminStats() {
+  const list = [...rooms.values()].map(r => ({ phase: r.phase, round: r.round, team: r.mode === 'team', locked: r.locked, min: Math.floor((Date.now() - r.born) / 60000),
+    players: humans(r).filter(p => p.connected && !p.removed).length, off: humans(r).filter(p => !p.connected && !p.removed).length, bots: r.players.filter(p => p.bot).length, specs: r.specs.filter(x => x.connected).length }));
+  const sum = k => list.reduce((n, r) => n + r[k], 0);
+  return { rooms: list.length, players: sum('players'), specs: sum('specs'), bots: sum('bots'), visitors: wss.clients.size, peak, up: Math.floor((Date.now() - BOOT) / 60000), version: APP_VERSION, list };
+}
+function adminHttp(u, req, res) {
+  const head = { 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' };
+  if (u === '/admin') { res.writeHead(200, { ...head, 'content-type': 'text/html; charset=utf-8' }); return fs.createReadStream(path.join(__dirname, 'admin.html')).on('error', () => res.end()).pipe(res); }
+  const ip = 'admin:' + ipOf(req), out = (c, o) => { res.writeHead(c, { ...head, 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
+  if (joinBlocked(ip)) return out(429, {});
+  let key = ''; try { key = decodeURIComponent(String(req.headers['x-admin-key'] || '')); } catch {}
+  if (!adminOk(key)) { joinFail(ip); return out(401, {}); }
+  out(200, adminStats());
+}
+
 /* ---------- HTTP + WebSocket ---------- */
+const ipOf = req => String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '?';
 const STATIC = {   // قائمة بيضاء ثابتة للملفات (PWA)
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'],
   '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'],
@@ -874,6 +897,7 @@ const APP_VERSION = `v${PKG_VERSION}${BUILD_DATE ? ' · ' + BUILD_DATE : ''}`;
 const server = http.createServer((req, res) => {
   const u = String(req.url || '/').split('?')[0];
   if (u === '/healthz') { res.end('ok'); return; }
+  if (ADMIN_ON && (u === '/admin' || u === '/admin/stats')) return adminHttp(u, req, res);
   const st = STATIC[u];
   if (st) {
     res.writeHead(200, { 'content-type': st[1], 'cache-control': st[2] || 'no-cache' });
@@ -885,8 +909,7 @@ const server = http.createServer((req, res) => {
 });
 const wss = new WebSocketServer({ server, maxPayload: 16384 });
 wss.on('connection', (ws, req) => {
-  const xf = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-  ws.ip = xf || req.socket.remoteAddress || '?';
+  ws.ip = ipOf(req);
   const n = (ipConns.get(ws.ip) || 0) + 1;
   if (n > MAX_CONN_PER_IP) return ws.terminate();
   ipConns.set(ws.ip, n);

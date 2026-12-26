@@ -7,7 +7,7 @@ import WebSocket from 'ws';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = 3400 + Math.floor(Math.random() * 400);
-const srv = spawn('node', ['server.js'], { cwd: root, env: { ...process.env, PORT: String(PORT), SABAA_TEST: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+const srv = spawn('node', ['server.js'], { cwd: root, env: { ...process.env, PORT: String(PORT), SABAA_TEST: '1', ADMIN_KEY: 'مفتاح-اختبار-123' }, stdio: ['ignore', 'pipe', 'pipe'] });
 let serverWarn = '';
 srv.stderr.on('data', d => { serverWarn += d; });
 srv.stdout.on('data', () => {});
@@ -238,6 +238,18 @@ await test('ملفات الأشكال: كل ما تطلبه الواجهة من 
   const get = u => fetch('http://localhost:' + PORT + u), html = await (await get('/')).text();
   const files = [...new Set(html.match(/\/assets\/[\w-]+\.woff2/g)), ...['h', 'a', 'b', 'c'].map(k => `/assets/skin-${k}.jpg`)];
   for (const f of files) ok(/^(font\/woff2|image\/jpeg)$/.test((await get(f)).headers.get('content-type')), f);
+});
+
+await test('شاشة المشرف: كلمة السر، والأرقام بلا أسماء، والمنع بعد تكرار الخطأ', async () => {
+  const get = (k, ip) => fetch(`http://localhost:${PORT}/admin/stats`, { headers: { 'x-forwarded-for': ip, ...(k ? { 'x-admin-key': encodeURIComponent(k) } : {}) } });
+  const { A } = await room('اسم-سري', 2); const K = 'مفتاح-اختبار-123';
+  const before = await (await get(K, '9.9.9.1')).text(), s = JSON.parse(before);
+  ok(s.rooms >= 1 && s.players >= 1 && s.bots >= 2 && s.peak >= 1, 'الأرقام صحيحة');
+  ok(!before.includes('اسم-سري') && !before.includes(last(A, 'joined').code) && !before.includes(last(A, 'joined').token), 'لا أسماء ولا رموز');
+  ok((await get('', '9.9.9.2')).status === 401 && (await get('خطأ', '9.9.9.2')).status === 401, 'مرفوض بلا كلمة سر صحيحة');
+  for (let i = 0; i < 8; i++) await get('خطأ', '9.9.9.3');
+  ok((await get(K, '9.9.9.3')).status === 429, 'منع مؤقت بعد تكرار الخطأ');
+  A.close();
 });
 
 await test('رسائل بلا دخول تُتجاهل والخادم لا يتعطل', async () => {

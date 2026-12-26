@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="theme-color" content="#17152b">
+<title>لوحة المشرف</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#17152b;color:#f0eefc;font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:860px;margin:auto;padding:calc(20px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;gap:12px;margin-bottom:16px}h1{font-size:1.4rem;margin:0;margin-inline-end:auto}h2{font-size:1.05rem;margin:24px 0 10px}
+input,button{font:inherit;min-height:48px;border-radius:12px;border:1px solid #57508a;padding:8px 14px;color:inherit;background:#221f3f}
+button{background:#6c5ce0;border:0;font-weight:700;cursor:pointer}button.q{background:#2c2850;min-height:44px}:focus-visible{outline:3px solid #ffd166;outline-offset:2px}
+form{display:grid;gap:12px;max-width:360px;margin:16vh auto 0}label{color:#bdb6e6}
+#msg{color:#ffb4a8;min-height:1.5em}
+.k{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.k div{background:#221f3f;border-radius:14px;padding:12px 14px}.k b{display:block;font-size:2rem;line-height:1.2}.k span{color:#bdb6e6}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}li{background:#221f3f;border-radius:14px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline}li b{margin-inline-end:auto}li span{color:#bdb6e6}li .on{color:#7ee2a8}
+footer{color:#bdb6e6;margin-top:20px;font-size:.9rem}
+</style>
+</head>
+<body><main>
+<form id="f"><h1>لوحة المشرف</h1><label for="p">كلمة السر</label><input id="p" type="password" autocomplete="current-password" required><button>دخول</button><div id="msg" role="alert"></div></form>
+<section id="s" hidden><header><h1>لوحة المشرف</h1><button class="q" id="out">خروج</button></header>
+<div class="k" id="k"></div><h2>الغرف</h2><ul id="l"></ul><footer id="t"></footer></section>
+</main>
+<script>
+const $ = i => document.getElementById(i);
+let key = sessionStorage.svadmin || '', timer = null;
+const ago = m => m < 60 ? m + ' د' : Math.floor(m / 60) + ' س ' + m % 60 + ' د';
+const el = (t, x, c) => { const e = document.createElement(t); e.textContent = x; if (c) e.className = c; return e; };
+function out(m = '') { key = ''; sessionStorage.removeItem('svadmin'); clearTimeout(timer); $('s').hidden = true; $('f').hidden = false; $('msg').textContent = m; }
+function show(d) {
+  $('f').hidden = true; $('s').hidden = false;
+  $('k').replaceChildren(...[['غرف', d.rooms], ['لاعبون متصلون', d.players], ['مشاهدون', d.specs], ['لاعبون آليون', d.bots], ['متصلون بالموقع', d.visitors], ['أعلى عدد لاعبين', d.peak]].map(([n, v]) => { const b = el('div', ''); b.append(el('b', v), el('span', n)); return b; }));
+  $('l').replaceChildren(...(d.list.length ? d.list.map((r, i) => {
+    const li = el('li', ''), P = { lobby: 'غرفة الانتظار', playing: 'لعب · الجولة ' + r.round, roundEnd: 'نهاية الجولة ' + r.round, gameEnd: 'انتهت اللعبة' };
+    li.append(el('b', 'غرفة ' + (i + 1)), el('span', P[r.phase] || r.phase, r.phase === 'playing' ? 'on' : ''), el('span', 'لاعبون ' + r.players));
+    if (r.off) li.append(el('span', 'منقطعون ' + r.off)); if (r.bots) li.append(el('span', 'آليون ' + r.bots)); if (r.specs) li.append(el('span', 'مشاهدون ' + r.specs)); if (r.team) li.append(el('span', 'فرق')); if (r.locked) li.append(el('span', 'مقفلة'));
+    li.append(el('span', 'منذ ' + ago(r.min))); return li;
+  }) : [el('li', 'لا توجد غرف الآن')]));
+  $('t').textContent = `الخادم يعمل منذ ${ago(d.up)} · ${d.version} · آخر تحديث ${new Date().toLocaleTimeString('ar', { numberingSystem: 'latn' })}`;
+}
+async function load() {
+  clearTimeout(timer); if (!key || document.hidden) return;   // نتوقف عند مغادرة الصفحة كي ينام الخادم
+  try {
+    const r = await fetch('/admin/stats', { headers: { 'x-admin-key': encodeURIComponent(key) }, cache: 'no-store' });
+    if (r.status === 401) return out('كلمة السر غير صحيحة'); if (r.status === 429) return out('محاولات كثيرة. انتظر دقيقة ثم أعد المحاولة');
+    if (!r.ok) throw 0;
+    const d = await r.json(); if (!key) return; sessionStorage.svadmin = key; $('p').value = ''; show(d);
+  } catch { $($('s').hidden ? 'msg' : 't').textContent = 'تعذّر الاتصال بالخادم، ستُعاد المحاولة'; }
+  clearTimeout(timer); if (key) timer = setTimeout(load, 10000);
+}
+$('f').onsubmit = e => { e.preventDefault(); key = $('p').value; $('msg').textContent = ''; load(); };
+$('out').onclick = () => out();
+document.addEventListener('visibilitychange', load); load();
+</script>
+</body></html>
